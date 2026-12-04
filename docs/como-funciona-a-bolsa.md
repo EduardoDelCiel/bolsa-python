@@ -1,0 +1,189 @@
+# Como funciona a bolsa
+
+Este documento explica as regras que o simulador segue. Elas são a base do motor de ordens (Etapa 4), então vale entendê-las bem antes de programar.
+
+> Os exemplos usam a PAOQ3 (Padaria Quântica), empresa sugerida no planejamento. A lista final de empresas será definida na Etapa 2.
+
+**Em uma frase:** quem quer comprar diz quanto aceita pagar, quem quer vender diz quanto aceita receber, e a bolsa junta os dois quando os preços combinam.
+
+## 1. Ordem
+
+Uma **ordem** é um pedido de compra ou de venda de uma ação. Toda ordem tem:
+
+| Campo | Exemplo |
+|---|---|
+| Ação | PAOQ3 |
+| Lado | compra ou venda |
+| Quantidade | 10 ações |
+| Preço limite | R$ 12,50 |
+
+### Ordem limitada
+
+No simulador, toda ordem é **limitada**:
+
+- na **compra**, o preço limite é o **máximo** que a pessoa aceita pagar;
+- na **venda**, é o **mínimo** que a pessoa aceita receber.
+
+"Compro 10 PAOQ3 por até R$ 12,50" quer dizer: pago R$ 12,50 ou menos, nunca mais.
+
+Não existe ordem "a mercado" (comprar pelo preço que estiver): o preço limite é sempre obrigatório.
+
+## 2. Livro de ofertas (o "book")
+
+As ordens que ainda não foram atendidas ficam esperando no **livro de ofertas** da ação. O livro tem dois lados:
+
+- **compras**, do maior preço para o menor (quem paga mais fica no topo);
+- **vendas**, do menor preço para o maior (quem cobra menos fica no topo).
+
+Exemplo de livro da PAOQ3, com as quantidades somadas por preço:
+
+| Qtd | Compra (R$) | Venda (R$) | Qtd |
+|---:|---:|---:|---:|
+| 8 | 11,50 | 11,90 | 6 |
+| 5 | 11,20 | 12,00 | 9 |
+| | | 12,80 | 10 |
+
+Os 9 a R$ 12,00, por exemplo, são duas ordens somadas (4 da Carla e 5 do Davi), como mostra o [exemplo completo](#7-exemplo-completo-uma-compra-encontrando-vendas).
+
+- **Melhor compra** (em inglês, *bid*): R$ 11,50, o máximo que alguém aceita pagar agora.
+- **Melhor venda** (*ask*): R$ 11,90, o mínimo que alguém aceita receber agora.
+
+### Spread
+
+**Spread** é a distância entre a melhor venda e a melhor compra: R$ 11,90 − R$ 11,50 = **R$ 0,40**.
+
+Enquanto houver spread, nenhum negócio sai: quem mais paga ainda oferece menos do que o vendedor mais barato pede. O negócio só acontece quando chega uma ordem que cruza esse espaço, como uma compra a R$ 11,90 ou mais.
+
+Spread pequeno indica um mercado com muita gente negociando. O robô formador de mercado (Etapa 7) vive disso: oferece compra um pouco abaixo e venda um pouco acima do preço, e ganha a diferença.
+
+## 3. Casamento: quando sai um negócio
+
+Um negócio acontece quando **preço de compra ≥ preço de venda**.
+
+Quando uma ordem nova chega, ela é comparada com o **outro lado** do livro: uma compra procura vendas, e uma venda procura compras.
+
+```mermaid
+flowchart TD
+    A[Nova ordem] --> B{Tem dinheiro ou ações livres suficientes?}
+    B -- não --> X[Ordem recusada]
+    B -- sim --> C[Reserva o dinheiro ou as ações]
+    C --> D{Existe ordem do outro lado com preço compatível?}
+    D -- sim --> E[Fecha negócio com a melhor delas]
+    E --> F{A ordem nova ainda tem quantidade?}
+    F -- sim --> D
+    F -- não --> G[Ordem executada]
+    D -- não --> H[O que sobrou fica esperando no livro]
+```
+
+### Prioridade preço-tempo
+
+Quando várias ordens do outro lado servem, a ordem de atendimento é:
+
+1. **Preço:** a venda mais barata (ou a compra mais cara) vem primeiro.
+2. **Tempo:** no empate de preço, quem chegou antes.
+
+A venda a R$ 11,90 é atendida antes da venda a R$ 12,00. Entre duas vendas a R$ 12,00, a mais antiga vai primeiro.
+
+### Preço do negócio
+
+O negócio sai pelo preço da ordem que **já estava esperando** no livro, e não pelo da ordem que acabou de chegar:
+
+- um comprador chega aceitando pagar até R$ 12,50 e encontra uma venda a R$ 12,00: o negócio sai a **R$ 12,00**, ele paga menos que o limite e a diferença volta para ele;
+- um vendedor chega aceitando receber no mínimo R$ 11,00 e encontra uma compra a R$ 11,50: o negócio sai a **R$ 11,50**, e ele recebe mais que o mínimo.
+
+Quem estava esperando recebe exatamente o preço que pediu; quem chegou depois pode sair ganhando, pagando menos (ou recebendo mais) do que o próprio limite.
+
+### Execução parcial
+
+Uma ordem pode ser atendida aos poucos, por várias outras: uma compra de 10 ações pode ser atendida por uma venda de 6 e outra de 4. Ao longo da vida, a ordem passa por estes status:
+
+| Status | Quando |
+|---|---|
+| `aberta` | Ainda não teve nenhum negócio |
+| `parcial` | Já teve negócio, mas ainda falta quantidade |
+| `executada` | Toda a quantidade foi negociada |
+| `cancelada` | O dono cancelou antes de terminar |
+
+Cancelar uma ordem `parcial` cancela só o que falta; o que já foi negociado continua valendo.
+
+## 4. Reserva
+
+Assim que a ordem é enviada, o que ela pode gastar fica **travado**:
+
+- **compra:** trava quantidade × preço limite em dinheiro (10 × R$ 12,50 = R$ 125,00);
+- **venda:** trava as ações (10 PAOQ3).
+
+O que está travado não pode ser usado em outra ordem: ninguém gasta o mesmo dinheiro duas vezes, nem vende a mesma ação duas vezes. Se a pessoa não tiver saldo (ou ações) **livre** suficiente, a ordem é recusada.
+
+A reserva é liberada quando a ordem:
+
+- é **executada**: o que foi pago sai, e a sobra (quando o negócio sai abaixo do limite) volta para o saldo livre;
+- é **cancelada**: o que estava travado para a parte que faltava volta para o saldo livre.
+
+## 5. Sem autonegociação
+
+Ninguém fecha negócio consigo mesmo: a compra da Ana não casa com a venda da própria Ana. Como o motor vai tratar esse caso será decidido na Etapa 4 (ver [pontos em aberto](anotacoes.md#pontos-em-aberto)).
+
+## 6. Regra de ouro
+
+O sistema **nunca cria nem destrói** dinheiro ou ações. Em cada negócio, o dinheiro sai do comprador e entra no vendedor, e as ações fazem o caminho contrário. A soma total de dinheiro e de ações tem que ser a mesma antes e depois de qualquer negócio. Essa regra vira um teste automatizado na Etapa 6.
+
+## 7. Exemplo completo: uma compra encontrando vendas
+
+Lado das vendas do livro da PAOQ3 (o mesmo livro da seção 2, agora ordem por ordem):
+
+| Ordem | Investidor | Preço | Qtd | Chegou às |
+|---|---|---:|---:|---|
+| V1 | Bruno | R$ 11,90 | 6 | 10:02 |
+| V2 | Carla | R$ 12,00 | 4 | 10:01 |
+| V3 | Davi | R$ 12,00 | 5 | 10:03 |
+| V4 | Eva | R$ 12,80 | 10 | 10:04 |
+
+No lado das compras estão o Fábio (8 a R$ 11,50) e a Gabi (5 a R$ 11,20).
+
+**A Ana envia uma compra de 10 PAOQ3 por até R$ 12,50.**
+
+1. **Reserva.** R$ 125,00 (10 × R$ 12,50) ficam travados no saldo da Ana.
+2. **Melhor preço primeiro.** A venda mais barata é a V1, do Bruno. Como R$ 11,90 ≤ R$ 12,50, sai um negócio de **6 ações a R$ 11,90** (R$ 71,40). Faltam 4.
+3. **Desempate pelo tempo.** V2 e V3 empatam em R$ 12,00; a da Carla chegou antes (10:01), então sai um negócio de **4 ações a R$ 12,00** (R$ 48,00). Faltam 0.
+4. **Fim.** A ordem da Ana fica `executada`, assim como V1 e V2. V3 e V4 continuam no livro sem mudança.
+5. **Sobra da reserva.** A Ana pagou R$ 119,40 dos R$ 125,00 travados: **R$ 5,60 voltam** para o saldo livre dela.
+6. **Último preço.** A PAOQ3 passa a valer **R$ 12,00**, o preço do negócio mais recente.
+
+Conferindo a regra de ouro:
+
+| Investidor | Dinheiro | Ações PAOQ3 |
+|---|---:|---:|
+| Ana | − R$ 119,40 | + 10 |
+| Bruno | + R$ 71,40 | − 6 |
+| Carla | + R$ 48,00 | − 4 |
+| **Soma** | **R$ 0,00** | **0** |
+
+Depois do negócio, a melhor compra é R$ 11,50 (Fábio) e a melhor venda é R$ 12,00 (Davi): o spread passa a ser R$ 0,50.
+
+### E se sobrar quantidade?
+
+Se a Ana tivesse pedido **20 ações por até R$ 12,00**, ela levaria 6 do Bruno, 4 da Carla e 5 do Davi: 15 ações, por R$ 179,40. A venda da Eva (R$ 12,80) passa do limite, então as **5 restantes ficam no livro** como uma compra a R$ 12,00, com status `parcial`.
+
+Dos R$ 240,00 reservados (20 × R$ 12,00), R$ 179,40 foram pagos, R$ 0,60 voltam para o saldo livre (as 6 ações do Bruno saíram R$ 0,10 mais baratas que o limite) e **R$ 60,00 continuam travados** para as 5 ações que faltam.
+
+## Glossário
+
+| Termo | Significado |
+|---|---|
+| Ação | Uma fração de uma empresa. Aqui, de empresas inventadas. |
+| Código (*ticker*) | Identificador da ação, como PAOQ3. Na B3, o número final indica o tipo do papel: 3 = ordinária (ON), 4 = preferencial (PN), 11 = units e fundos. |
+| Ordem | Pedido de compra ou de venda, com quantidade e preço limite. |
+| Lado | Se a ordem é de compra ou de venda. |
+| Preço limite | O máximo que o comprador paga ou o mínimo que o vendedor recebe. |
+| Livro de ofertas (*book*) | As ordens que estão esperando, separadas em compras e vendas. |
+| Melhor compra / melhor venda | O topo de cada lado do livro (em inglês, *bid* e *ask*). |
+| Spread | Melhor venda − melhor compra. |
+| Contraparte | A ordem do outro lado com quem o negócio é fechado. |
+| Negócio | Uma compra e uma venda que casaram; tem preço, quantidade e horário. |
+| Liquidação | Passar o dinheiro e as ações entre comprador e vendedor. Aqui é na hora; na B3 leva dois dias úteis (D+2). |
+| Último preço | Preço do negócio mais recente da ação. |
+| Posição | Quantas ações de uma empresa o investidor tem. |
+| Carteira | O dinheiro e as ações de um investidor. |
+| Patrimônio | Dinheiro + ações × último preço, contando também o que está reservado em ordens. |
+| Formador de mercado | Quem deixa ofertas dos dois lados do livro e ganha com o spread. |
