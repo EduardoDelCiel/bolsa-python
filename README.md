@@ -2,11 +2,11 @@
 
 Simulador de bolsa de valores com empresas inventadas, feito em Python.
 
-> 🚧 **Em desenvolvimento.** As Etapas 1 (Preparação) e 2 (Planejamento) estão concluídas; a próxima é a Etapa 3 (Base da API). Veja o [progresso](#progresso).
+> Em desenvolvimento: Etapas 1 (Preparação) e 2 (Planejamento) concluídas. A próxima é a Etapa 3 (Base da API). Veja o [progresso](#progresso).
 
 ## Sobre o projeto
 
-Investidores, pessoas e robôs, recebem dinheiro fictício e enviam ordens de compra e venda de ações de empresas inventadas. O sistema casa essas ordens como uma bolsa de verdade: os preços sobem e descem conforme a oferta e a procura, e um ranking mostra quem está ganhando.
+Pessoas e robôs recebem dinheiro fictício e enviam ordens de compra e venda de ações de empresas inventadas. O sistema casa essas ordens como uma bolsa de verdade: os preços sobem e descem conforme a oferta e a procura, e um ranking mostra quem está ganhando.
 
 O foco do projeto é o **back-end**: API REST, modelagem de banco de dados, regras de negócio, transações e testes automatizados.
 
@@ -30,6 +30,7 @@ Depois do MVP:
 - PostgreSQL e Docker, para rodar tudo com um comando
 - Preços em tempo real (WebSocket) e gráfico de candles
 - Notícias aleatórias que mexem nos preços
+- Uma tela simples para jogar pelo navegador (opcional)
 - Deploy online
 
 ## Como a bolsa funciona
@@ -46,7 +47,7 @@ Depois do MVP:
 
 **Regra de ouro:** o sistema nunca cria nem destrói dinheiro ou ações. A soma total antes e depois de qualquer negócio tem que ser a mesma.
 
-A explicação completa, com livro de ofertas, spread e um exemplo de casamento do começo ao fim, está em [docs/como-funciona-a-bolsa.md](docs/como-funciona-a-bolsa.md).
+Explicação completa, com livro de ofertas, spread e um exemplo passo a passo, em [docs/como-funciona-a-bolsa.md](docs/como-funciona-a-bolsa.md).
 
 ## Empresas da bolsa
 
@@ -61,7 +62,7 @@ A explicação completa, com livro de ofertas, spread e um exemplo de casamento 
 | FOGU3 | Foguete de Garagem S.A. | R$ 64,90 |
 | COFR4 | Banco Cofrinho S.A. | R$ 9,99 |
 
-Os códigos seguem o padrão da B3: quatro letras e um número que indica o tipo do papel (3 = ação ordinária, 4 = preferencial, 11 = unit). O preço inicial vale como último preço da ação até sair o primeiro negócio.
+Os códigos seguem o padrão da B3: quatro letras e um número no final que indica o tipo do papel (3 = ordinária, 4 = preferencial, 11 = unit). Até sair o primeiro negócio, o último preço de cada ação é o preço inicial.
 
 ## Modelo de dados
 
@@ -73,7 +74,7 @@ Os códigos seguem o padrão da B3: quatro letras e um número que indica o tipo
 | `ordens` | As ordens de compra e venda, com preço limite, quantidade que falta e status |
 | `negocios` | Cada negócio fechado: preço, quantidade e as duas ordens que casaram |
 
-No banco, dinheiro fica em centavos, como número inteiro (R$ 12,50 = 1250), para evitar erros de arredondamento. O diagrama e os detalhes de cada campo estão em [docs/modelo-de-dados.md](docs/modelo-de-dados.md).
+No banco, o dinheiro fica em centavos, como número inteiro (R$ 12,50 = 1250), para evitar erro de arredondamento. O diagrama e os detalhes de cada campo estão em [docs/modelo-de-dados.md](docs/modelo-de-dados.md).
 
 ## Rotas da API
 
@@ -90,9 +91,9 @@ No banco, dinheiro fica em centavos, como número inteiro (R$ 12,50 = 1250), par
 | GET | `/acoes/{codigo}/negocios` | Últimos negócios da ação, do mais recente ao mais antigo | 5 |
 | GET | `/ranking` | Investidores ordenados por patrimônio | 5 |
 
-A coluna **Etapa** mostra em que etapa do [plano](#progresso) cada rota será feita. Valores em dinheiro entram e saem da API **em reais** (ex.: `12.50`, com no máximo duas casas decimais); a conversão para centavos acontece por dentro.
+A coluna Etapa indica em qual etapa do [plano](#progresso) cada rota vai ser feita. Na API, os valores em dinheiro são em reais (ex.: `12.50`, até duas casas decimais), e a conversão para centavos é feita internamente.
 
-O que as rotas de criação recebem:
+Exemplos do corpo das requisições:
 
 `POST /usuarios`
 
@@ -106,17 +107,18 @@ O que as rotas de criação recebem:
 { "usuario_id": 1, "codigo": "PAOQ3", "lado": "compra", "quantidade": 10, "preco": 12.50 }
 ```
 
-`lado` é `"compra"` ou `"venda"`, e `preco` é o preço limite. Enquanto não houver login (Etapa 8), a ordem informa o dono no `usuario_id`; com o login por JWT, o dono passa a vir do token.
+Em `lado` vai `"compra"` ou `"venda"`, e `preco` é o preço limite. Como o login só entra na Etapa 8, até lá a ordem informa o dono pelo `usuario_id`; depois disso, o dono passa a vir do token JWT.
 
 Códigos de resposta:
 
 | Código | Quando |
 |---|---|
-| 200 OK | A consulta ou o cancelamento deu certo |
-| 201 Created | O investidor ou a ordem foi criado |
-| 400 Bad Request | Uma regra de negócio impede, como saldo ou ações insuficientes, ou uma ordem que já não pode ser cancelada |
-| 404 Not Found | O investidor, a ação ou a ordem não existe |
-| 422 Unprocessable Entity | Os dados estão em formato inválido, como quantidade 0 ou preço com três casas; o FastAPI responde sozinho |
+| 200 OK | Consulta ou cancelamento feito com sucesso |
+| 201 Created | Investidor cadastrado ou ordem enviada |
+| 400 Bad Request | A operação esbarra numa regra de negócio: saldo ou ações insuficientes, ou ordem que não pode mais ser cancelada |
+| 401 Unauthorized | Rota protegida chamada sem token (a partir da Etapa 8, com o login) |
+| 404 Not Found | Recurso não encontrado (investidor, ação ou ordem) |
+| 422 Unprocessable Entity | Dados em formato inválido, como quantidade 0 ou preço com três casas decimais (o FastAPI responde sozinho) |
 
 ## Tecnologias previstas
 
@@ -171,16 +173,16 @@ O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o históric
 
 | Etapa | O que entrega | Status |
 |---|---|---|
-| 1. Preparação | Repositório, ambiente Python e estudo das regras da bolsa | ✅ Concluída |
-| 2. Planejamento | Empresas fictícias, modelo de dados e lista de rotas da API | ✅ Concluída |
-| 3. Base da API | FastAPI, banco de dados, cadastro de empresas e investidores, carteira | 🔜 Próxima |
-| 4. Motor de ordens | Envio, reserva, casamento, execução parcial, liquidação e cancelamento | ⬜ A fazer |
-| 5. Consultas de mercado | Livro de ofertas, histórico de negócios e ranking | ⬜ A fazer |
-| 6. Testes | pytest, testes do motor, da regra de ouro e da API | ⬜ A fazer |
-| 7. Robôs | Robôs com estratégias diferentes e simulação com ranking | ⬜ A fazer |
-| 8. Profissionalizar | PostgreSQL com Docker, login com JWT e concorrência | ⬜ A fazer |
-| 9. Extras (opcional) | Notícias aleatórias, candles, tempo real e tela simples | ⬜ A fazer |
-| 10. Portfólio | README completo, deploy online e post no LinkedIn | ⬜ A fazer |
+| 1. Preparação | Repositório, ambiente Python e estudo das regras da bolsa | Concluída |
+| 2. Planejamento | Empresas fictícias, modelo de dados e lista de rotas da API | Concluída |
+| 3. Base da API | FastAPI, banco de dados, cadastro de empresas e investidores, carteira | Próxima |
+| 4. Motor de ordens | Envio de ordens, reserva, casamento com prioridade preço-tempo, execução parcial, liquidação, cancelamento e último preço | A fazer |
+| 5. Consultas de mercado | Livro de ofertas, histórico de negócios e ranking | A fazer |
+| 6. Testes | pytest, testes do motor, da regra de ouro e da API | A fazer |
+| 7. Robôs | Robôs com estratégias diferentes e simulação com ranking | A fazer |
+| 8. Profissionalizar | PostgreSQL com Docker, login com JWT e concorrência | A fazer |
+| 9. Extras (opcional) | Notícias aleatórias, candles, tempo real e tela simples | A fazer |
+| 10. Portfólio | README completo, deploy online e post no LinkedIn | A fazer |
 
 ## Estrutura do repositório
 
@@ -197,4 +199,4 @@ bolsa-python/
 
 ## Licença
 
-Distribuído sob a licença [MIT](LICENSE).
+[MIT](LICENSE)

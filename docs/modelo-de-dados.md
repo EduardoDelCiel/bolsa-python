@@ -56,7 +56,7 @@ erDiagram
     }
 ```
 
-Como ler: `||--o{` é uma relação de **um para muitos**. Um usuário pode ter várias posições e várias ordens. Uma ordem pode aparecer em vários negócios, por causa da execução parcial.
+No diagrama, `||--o{` quer dizer um para muitos: um usuário pode ter várias posições e várias ordens, e uma ordem pode aparecer em vários negócios (por causa da execução parcial).
 
 ## Tabelas
 
@@ -127,20 +127,20 @@ Cada negócio fechado. É a base do histórico e, mais tarde, dos gráficos.
 
 ## Por que o modelo é assim
 
-- **Centavos no banco, reais na API.** O banco só guarda inteiros. A API recebe e devolve reais (12.50) e faz a conversão na entrada e na saída.
-- **Livre e reservado em colunas separadas.** `saldo` e `quantidade` guardam o que está livre; `saldo_reservado` e `quantidade_reservada`, o que está travado em ordens.
+- O banco só guarda inteiros, então o dinheiro fica em centavos. A API trabalha em reais (12.50) e faz a conversão na entrada e na saída.
+- O que está livre e o que está reservado ficam em colunas separadas. `saldo` e `quantidade` são o livre; `saldo_reservado` e `quantidade_reservada`, o que está travado em ordens.
   - Enviar uma ordem passa o valor do livre para o reservado, e cancelar devolve.
-  - Num negócio, o dinheiro sai do reservado do comprador e entra no livre do vendedor; as ações fazem o caminho contrário. A sobra da reserva volta para o livre do comprador.
-  - Como as colunas não podem ficar negativas, o próprio banco recusa gastar o que não existe. É uma segunda proteção, além do código.
-- **Uma posição por usuário e ação.** Se alguém comprar uma ação que ainda não tem, a posição é criada na hora.
-- **O `id` da ordem marca a chegada.** O `id` cresce a cada ordem nova, então desempata ordens com o mesmo preço. O `criada_em` guarda o horário, mas duas ordens podem chegar no mesmo instante.
-- **`status` junto com `quantidade_restante`.** Um quase sempre dá para deduzir do outro, mas guardar o `status` deixa as consultas simples: o livro de ofertas são as ordens `aberta` ou `parcial`.
-- **Comprador e vendedor vêm das ordens.** O negócio aponta para as duas ordens; quem comprou e quem vendeu sai de um JOIN com `ordens`, sem repetir dados.
+  - Num negócio, o dinheiro sai do reservado do comprador e vai para o livre do vendedor, e as ações fazem o caminho contrário. A sobra da reserva volta para o livre do comprador.
+  - Como essas colunas não podem ficar negativas, o próprio banco barra quem tenta gastar o que não tem. É uma proteção a mais, além do código.
+- Cada usuário tem no máximo uma posição por ação. Se alguém compra uma ação que ainda não tinha, a posição é criada na hora.
+- O `id` da ordem cresce a cada ordem nova, por isso serve para desempatar ordens com o mesmo preço. O `criada_em` guarda o horário, mas duas ordens podem chegar no mesmo instante.
+- Na maioria dos casos dá para deduzir o `status` pela `quantidade_restante`, mas guardar o status deixa as consultas mais simples: o livro de ofertas é só filtrar as ordens `aberta` ou `parcial`.
+- Quem comprou e quem vendeu num negócio sai de um JOIN com `ordens`, então essa informação não fica repetida em `negocios`.
 
 ## Contas que saem do modelo
 
-- **Patrimônio** de um investidor: `saldo` + `saldo_reservado` + a soma, em cada ação, de (`quantidade` + `quantidade_reservada`) × `ultimo_preco`.
-- **Regra de ouro:** enquanto acontecem ordens e negócios, estas duas somas não podem mudar:
+- Patrimônio de um investidor: `saldo` + `saldo_reservado` + a soma, em cada ação, de (`quantidade` + `quantidade_reservada`) × `ultimo_preco`.
+- Regra de ouro: enquanto acontecem ordens e negócios, estas duas somas não podem mudar:
   - dinheiro: `saldo + saldo_reservado` de todos os usuários;
   - ações: `quantidade + quantidade_reservada` de todas as posições, para cada ação.
 

@@ -1,10 +1,10 @@
 # Como funciona a bolsa
 
-Este documento explica as regras que o simulador segue. Elas são a base do motor de ordens (Etapa 4), então vale entendê-las bem antes de programar.
+Aqui estão as regras que o simulador segue. Elas são a base do motor de ordens (Etapa 4), então vale entender bem antes de programar.
 
 > Os exemplos usam a PAOQ3 (Padaria Quântica), uma das empresas da bolsa. A lista completa está no [README](../README.md#empresas-da-bolsa).
 
-**Em uma frase:** quem quer comprar diz quanto aceita pagar, quem quer vender diz quanto aceita receber, e a bolsa junta os dois quando os preços combinam.
+Resumindo: quem quer comprar diz quanto aceita pagar, quem quer vender diz quanto aceita receber, e a bolsa junta os dois quando os preços batem.
 
 ## 1. Ordem
 
@@ -77,7 +77,7 @@ flowchart TD
 
 ### Prioridade preço-tempo
 
-Quando várias ordens do outro lado servem, a ordem de atendimento é:
+Quando várias ordens do outro lado servem, quem é atendido primeiro é decidido assim:
 
 1. **Preço:** a venda mais barata (ou a compra mais cara) vem primeiro.
 2. **Tempo:** no empate de preço, quem chegou antes.
@@ -143,12 +143,12 @@ No lado das compras estão o Fábio (8 a R$ 11,50) e a Gabi (5 a R$ 11,20).
 
 **A Ana envia uma compra de 10 PAOQ3 por até R$ 12,50.**
 
-1. **Reserva.** R$ 125,00 (10 × R$ 12,50) ficam travados no saldo da Ana.
-2. **Melhor preço primeiro.** A venda mais barata é a V1, do Bruno. Como R$ 11,90 ≤ R$ 12,50, sai um negócio de **6 ações a R$ 11,90** (R$ 71,40). Faltam 4.
-3. **Desempate pelo tempo.** V2 e V3 empatam em R$ 12,00; a da Carla chegou antes (10:01), então sai um negócio de **4 ações a R$ 12,00** (R$ 48,00). Faltam 0.
-4. **Fim.** A ordem da Ana fica `executada`, assim como V1 e V2. V3 e V4 continuam no livro sem mudança.
-5. **Sobra da reserva.** A Ana pagou R$ 119,40 dos R$ 125,00 travados: **R$ 5,60 voltam** para o saldo livre dela.
-6. **Último preço.** A PAOQ3 passa a valer **R$ 12,00**, o preço do negócio mais recente.
+1. R$ 125,00 (10 × R$ 12,50) ficam reservados no saldo da Ana.
+2. A venda mais barata é a V1, do Bruno. Como R$ 11,90 ≤ R$ 12,50, sai um negócio de **6 ações a R$ 11,90** (R$ 71,40). Faltam 4.
+3. V2 e V3 empatam em R$ 12,00, mas a da Carla chegou antes (10:01). Sai um negócio de **4 ações a R$ 12,00** (R$ 48,00) e a compra da Ana termina.
+4. A ordem da Ana fica `executada`, assim como V1 e V2. V3 e V4 continuam no livro sem mudança.
+5. A Ana pagou R$ 119,40 e tinha reservado R$ 125,00, então **R$ 5,60 voltam** para o saldo livre dela.
+6. O último preço da PAOQ3 passa a ser **R$ 12,00**, o preço do negócio mais recente.
 
 Conferindo a regra de ouro:
 
