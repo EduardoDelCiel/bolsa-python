@@ -2,7 +2,7 @@
 
 Este documento explica as regras que o simulador segue. Elas são a base do motor de ordens (Etapa 4), então vale entendê-las bem antes de programar.
 
-> Os exemplos usam a PAOQ3 (Padaria Quântica), empresa sugerida no planejamento. A lista final de empresas será definida na Etapa 2.
+> Os exemplos usam a PAOQ3 (Padaria Quântica), uma das empresas da bolsa. A lista completa está no [README](../README.md#empresas-da-bolsa).
 
 **Em uma frase:** quem quer comprar diz quanto aceita pagar, quem quer vender diz quanto aceita receber, e a bolsa junta os dois quando os preços combinam.
 

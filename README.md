@@ -2,7 +2,7 @@
 
 Simulador de bolsa de valores com empresas inventadas, feito em Python.
 
-> 🚧 **Em desenvolvimento.** A Etapa 1 (Preparação) está concluída; a próxima é a Etapa 2 (Planejamento). Veja o [progresso](#progresso).
+> 🚧 **Em desenvolvimento.** As Etapas 1 (Preparação) e 2 (Planejamento) estão concluídas; a próxima é a Etapa 3 (Base da API). Veja o [progresso](#progresso).
 
 ## Sobre o projeto
 
@@ -47,6 +47,76 @@ Depois do MVP:
 **Regra de ouro:** o sistema nunca cria nem destrói dinheiro ou ações. A soma total antes e depois de qualquer negócio tem que ser a mesma.
 
 A explicação completa, com livro de ofertas, spread e um exemplo de casamento do começo ao fim, está em [docs/como-funciona-a-bolsa.md](docs/como-funciona-a-bolsa.md).
+
+## Empresas da bolsa
+
+| Código | Empresa | Preço inicial |
+|---|---|---:|
+| PAOQ3 | Padaria Quântica S.A. | R$ 12,50 |
+| CAFE4 | Café Infinito S.A. | R$ 8,30 |
+| DRAG3 | Dragões Logística S.A. | R$ 42,10 |
+| MEME11 | Memes & Cia S.A. | R$ 1,99 |
+| ROBO3 | Robôs do Bairro S.A. | R$ 26,75 |
+| CAPI3 | Capivara Turismo S.A. | R$ 15,40 |
+| FOGU3 | Foguete de Garagem S.A. | R$ 64,90 |
+| COFR4 | Banco Cofrinho S.A. | R$ 9,99 |
+
+Os códigos seguem o padrão da B3: quatro letras e um número que indica o tipo do papel (3 = ação ordinária, 4 = preferencial, 11 = unit). O preço inicial vale como último preço da ação até sair o primeiro negócio.
+
+## Modelo de dados
+
+| Tabela | O que guarda |
+|---|---|
+| `usuarios` | Os investidores (pessoas e robôs), com o dinheiro livre e o reservado |
+| `acoes` | As empresas da bolsa e o último preço de cada uma |
+| `posicoes` | Quantas ações de cada empresa cada investidor tem, livres e reservadas |
+| `ordens` | As ordens de compra e venda, com preço limite, quantidade que falta e status |
+| `negocios` | Cada negócio fechado: preço, quantidade e as duas ordens que casaram |
+
+No banco, dinheiro fica em centavos, como número inteiro (R$ 12,50 = 1250), para evitar erros de arredondamento. O diagrama e os detalhes de cada campo estão em [docs/modelo-de-dados.md](docs/modelo-de-dados.md).
+
+## Rotas da API
+
+| Método | Rota | O que faz | Etapa |
+|---|---|---|---|
+| GET | `/` | Mensagem de boas-vindas, para ver que a API está no ar | 3 |
+| POST | `/usuarios` | Cria um investidor com saldo e ações iniciais | 3 |
+| GET | `/usuarios/{id}` | Mostra a carteira: dinheiro, ações e patrimônio | 3 |
+| GET | `/acoes` | Lista as empresas e os últimos preços | 3 |
+| POST | `/ordens` | Envia uma ordem de compra ou venda, que já tenta casar com o livro | 4 |
+| DELETE | `/ordens/{id}` | Cancela uma ordem aberta e libera o que estava reservado | 4 |
+| GET | `/usuarios/{id}/ordens` | Lista as ordens do investidor que ainda estão no livro | 4 |
+| GET | `/acoes/{codigo}/livro` | Livro de ofertas, com as quantidades somadas por preço | 5 |
+| GET | `/acoes/{codigo}/negocios` | Últimos negócios da ação, do mais recente ao mais antigo | 5 |
+| GET | `/ranking` | Investidores ordenados por patrimônio | 5 |
+
+A coluna **Etapa** mostra em que etapa do [plano](#progresso) cada rota será feita. Valores em dinheiro entram e saem da API **em reais** (ex.: `12.50`, com no máximo duas casas decimais); a conversão para centavos acontece por dentro.
+
+O que as rotas de criação recebem:
+
+`POST /usuarios`
+
+```json
+{ "nome": "Ana", "eh_bot": false }
+```
+
+`POST /ordens`
+
+```json
+{ "usuario_id": 1, "codigo": "PAOQ3", "lado": "compra", "quantidade": 10, "preco": 12.50 }
+```
+
+`lado` é `"compra"` ou `"venda"`, e `preco` é o preço limite. Enquanto não houver login (Etapa 8), a ordem informa o dono no `usuario_id`; com o login por JWT, o dono passa a vir do token.
+
+Códigos de resposta:
+
+| Código | Quando |
+|---|---|
+| 200 OK | A consulta ou o cancelamento deu certo |
+| 201 Created | O investidor ou a ordem foi criado |
+| 400 Bad Request | Uma regra de negócio impede, como saldo ou ações insuficientes, ou uma ordem que já não pode ser cancelada |
+| 404 Not Found | O investidor, a ação ou a ordem não existe |
+| 422 Unprocessable Entity | Os dados estão em formato inválido, como quantidade 0 ou preço com três casas; o FastAPI responde sozinho |
 
 ## Tecnologias previstas
 
@@ -102,8 +172,8 @@ O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o históric
 | Etapa | O que entrega | Status |
 |---|---|---|
 | 1. Preparação | Repositório, ambiente Python e estudo das regras da bolsa | ✅ Concluída |
-| 2. Planejamento | Empresas fictícias, modelo de dados e lista de rotas da API | 🔜 Próxima |
-| 3. Base da API | FastAPI, banco de dados, cadastro de empresas e investidores, carteira | ⬜ A fazer |
+| 2. Planejamento | Empresas fictícias, modelo de dados e lista de rotas da API | ✅ Concluída |
+| 3. Base da API | FastAPI, banco de dados, cadastro de empresas e investidores, carteira | 🔜 Próxima |
 | 4. Motor de ordens | Envio, reserva, casamento, execução parcial, liquidação e cancelamento | ⬜ A fazer |
 | 5. Consultas de mercado | Livro de ofertas, histórico de negócios e ranking | ⬜ A fazer |
 | 6. Testes | pytest, testes do motor, da regra de ouro e da API | ⬜ A fazer |
@@ -118,7 +188,8 @@ O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o históric
 bolsa-python/
 ├── docs/
 │   ├── anotacoes.md               # decisões, pontos em aberto e histórico por etapa
-│   └── como-funciona-a-bolsa.md   # regras da bolsa explicadas, com exemplos
+│   ├── como-funciona-a-bolsa.md   # regras da bolsa explicadas, com exemplos
+│   └── modelo-de-dados.md         # tabelas do banco, com diagrama
 ├── .gitignore
 ├── LICENSE
 └── README.md
