@@ -2,7 +2,7 @@
 
 Simulador de bolsa de valores com empresas inventadas, feito em Python.
 
-> Em desenvolvimento: Etapas 1 (Preparação) e 2 (Planejamento) concluídas. A próxima é a Etapa 3 (Base da API). Veja o [progresso](#progresso).
+> Em desenvolvimento: Etapas 1 a 3 concluídas, com a primeira versão da API (empresas, cadastro de investidores e carteira). A próxima é a Etapa 4 (Motor de ordens). Veja o [progresso](#progresso).
 
 ## Sobre o projeto
 
@@ -14,7 +14,7 @@ O foco do projeto é o **back-end**: API REST, modelagem de banco de dados, regr
 
 Versão mínima (MVP):
 
-- Cadastro de investidores, que começam com saldo inicial (ex.: R$ 10.000) e algumas ações
+- Cadastro de investidores, que começam com R$ 10.000 e 100 ações de cada empresa
 - Lista de empresas fictícias com o último preço negociado
 - Envio de ordens de compra e venda com preço limite
 - Motor que casa as ordens automaticamente
@@ -91,7 +91,7 @@ No banco, o dinheiro fica em centavos, como número inteiro (R$ 12,50 = 1250), p
 | GET | `/acoes/{codigo}/negocios` | Últimos negócios da ação, do mais recente ao mais antigo | 5 |
 | GET | `/ranking` | Investidores ordenados por patrimônio | 5 |
 
-A coluna Etapa indica em qual etapa do [plano](#progresso) cada rota vai ser feita. Na API, os valores em dinheiro são em reais (ex.: `12.50`, até duas casas decimais), e a conversão para centavos é feita internamente.
+A coluna Etapa indica em qual etapa do [plano](#progresso) cada rota é feita; as da Etapa 3 já funcionam. Na API, os valores em dinheiro são em reais, e a conversão para centavos é feita internamente. Nas respostas, eles vêm como número (R$ 12,50 aparece como `12.5`); nas ordens, o preço aceita até duas casas decimais (`12.50`).
 
 Exemplos do corpo das requisições:
 
@@ -109,6 +109,26 @@ Exemplos do corpo das requisições:
 
 Em `lado` vai `"compra"` ou `"venda"`, e `preco` é o preço limite. Como o login só entra na Etapa 8, até lá a ordem informa o dono pelo `usuario_id`; depois disso, o dono passa a vir do token JWT.
 
+Exemplo de resposta de `POST /usuarios` e `GET /usuarios/{id}`, a carteira de quem acabou de se cadastrar:
+
+```json
+{
+  "id": 1,
+  "nome": "Ana",
+  "eh_bot": false,
+  "saldo": 10000.0,
+  "saldo_reservado": 0.0,
+  "acoes": [
+    { "codigo": "PAOQ3", "nome": "Padaria Quântica S.A.", "quantidade": 100, "quantidade_reservada": 0, "ultimo_preco": 12.5, "valor": 1250.0 },
+    { "codigo": "CAFE4", "nome": "Café Infinito S.A.", "quantidade": 100, "quantidade_reservada": 0, "ultimo_preco": 8.3, "valor": 830.0 }
+  ],
+  "valor_em_acoes": 18193.0,
+  "patrimonio": 28193.0
+}
+```
+
+A lista `acoes` vem com as 8 empresas (aqui aparecem só duas). O `valor` de cada uma é a quantidade (livre e reservada) vezes o último preço, e o `patrimonio` soma o dinheiro (livre e reservado) com o `valor_em_acoes`.
+
 Códigos de resposta:
 
 | Código | Quando |
@@ -120,18 +140,21 @@ Códigos de resposta:
 | 404 Not Found | Recurso não encontrado (investidor, ação ou ordem) |
 | 422 Unprocessable Entity | Dados em formato inválido, como quantidade 0 ou preço com três casas decimais (o FastAPI responde sozinho) |
 
-## Tecnologias previstas
+## Tecnologias
 
 | Tecnologia | Para que serve |
 |---|---|
 | Python 3.12+ | Linguagem do projeto |
 | FastAPI | API REST, com documentação interativa em `/docs` |
+| Uvicorn | Servidor que roda a API |
 | SQLAlchemy | Acesso ao banco de dados com classes Python (ORM) |
 | SQLite e PostgreSQL | Banco de dados: SQLite para começar, PostgreSQL na versão final |
 | Pydantic | Validação dos dados que chegam na API |
 | pytest | Testes automatizados |
 | httpx | Robôs chamando a API como se fossem usuários |
 | Docker (opcional) | Subir a API e o banco com um único comando |
+
+As versões usadas estão no `requirements.txt`. pytest, httpx, PostgreSQL e Docker entram nas próximas etapas.
 
 ## Como preparar o ambiente
 
@@ -142,7 +165,7 @@ git clone https://github.com/EduardoDelCiel/bolsa-python.git
 cd bolsa-python
 ```
 
-Depois, crie e ative o ambiente virtual na pasta `.venv`.
+Depois, crie e ative o ambiente virtual na pasta `.venv` e instale as dependências.
 
 **Windows (PowerShell)**
 
@@ -150,6 +173,7 @@ Depois, crie e ative o ambiente virtual na pasta `.venv`.
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 python --version
+pip install -r requirements.txt
 ```
 
 **Linux / macOS**
@@ -158,6 +182,7 @@ python --version
 python3 -m venv .venv
 source .venv/bin/activate
 python --version
+pip install -r requirements.txt
 ```
 
 Com o ambiente ativo, `python --version` deve mostrar 3.12 ou mais novo. No VS Code, escolha o interpretador da `.venv` com `Ctrl+Shift+P` (no macOS, `Cmd+Shift+P`) → *Python: Select Interpreter*.
@@ -165,7 +190,22 @@ Com o ambiente ativo, `python --version` deve mostrar 3.12 ou mais novo. No VS C
 - No Windows, se o comando `python` não for encontrado, use `py` no lugar (ex.: `py -m venv .venv`).
 - Se o PowerShell bloquear a ativação, rode uma vez `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`.
 - A pasta `.venv` já está no `.gitignore` e não vai para o repositório.
-- Ainda não há dependências para instalar: o `requirements.txt` entra na Etapa 3, junto com o FastAPI.
+- Em cada terminal novo, ative o ambiente antes de rodar a API. Sem isso, o comando `uvicorn` não é encontrado.
+
+## Como rodar a API
+
+Com o ambiente ativo, na pasta do projeto:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+A API sobe em http://127.0.0.1:8000, e a documentação interativa, onde dá para testar todas as rotas, fica em http://127.0.0.1:8000/docs. Com o `--reload`, o servidor reinicia sozinho a cada arquivo salvo. Para parar, `Ctrl+C`.
+
+- Na primeira vez, o servidor cria o banco `bolsa.db` na pasta do projeto, com as 5 tabelas e as 8 empresas. O arquivo fica fora do Git.
+- Para começar do zero, pare o servidor e apague o `bolsa.db`. Também é preciso apagar quando um modelo muda, porque as tabelas que já existem não são alteradas.
+- O cadastro das empresas também roda sem subir a API, com `python -m app.seed`. Ele só insere as empresas que ainda não estão no banco.
+- Para usar outro banco, defina a variável de ambiente `DATABASE_URL` (sem ela, o padrão é `sqlite:///./bolsa.db`).
 
 ## Progresso
 
@@ -175,8 +215,8 @@ O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o históric
 |---|---|---|
 | 1. Preparação | Repositório, ambiente Python e estudo das regras da bolsa | Concluída |
 | 2. Planejamento | Empresas fictícias, modelo de dados e lista de rotas da API | Concluída |
-| 3. Base da API | FastAPI, banco de dados, cadastro de empresas e investidores, carteira | Próxima |
-| 4. Motor de ordens | Envio de ordens, reserva, casamento com prioridade preço-tempo, execução parcial, liquidação, cancelamento e último preço | A fazer |
+| 3. Base da API | FastAPI, banco de dados, cadastro de empresas e investidores, carteira | Concluída |
+| 4. Motor de ordens | Envio de ordens, reserva, casamento com prioridade preço-tempo, execução parcial, liquidação, cancelamento e último preço | Próxima |
 | 5. Consultas de mercado | Livro de ofertas, histórico de negócios e ranking | A fazer |
 | 6. Testes | pytest, testes do motor, da regra de ouro e da API | A fazer |
 | 7. Robôs | Robôs com estratégias diferentes e simulação com ranking | A fazer |
@@ -188,13 +228,21 @@ O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o históric
 
 ```
 bolsa-python/
+├── app/
+│   ├── banco.py                   # conexão com o banco e criação das tabelas
+│   ├── carteira.py                # cadastro de investidor e cálculo do patrimônio
+│   ├── main.py                    # rotas da API
+│   ├── modelos.py                 # as 5 tabelas, em classes do SQLAlchemy
+│   ├── schemas.py                 # formato dos dados que entram e saem da API
+│   └── seed.py                    # cadastro das 8 empresas
 ├── docs/
 │   ├── anotacoes.md               # decisões, pontos em aberto e histórico por etapa
 │   ├── como-funciona-a-bolsa.md   # regras da bolsa explicadas, com exemplos
 │   └── modelo-de-dados.md         # tabelas do banco, com diagrama
 ├── .gitignore
 ├── LICENSE
-└── README.md
+├── README.md
+└── requirements.txt               # dependências, com as versões
 ```
 
 ## Licença

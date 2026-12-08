@@ -2,6 +2,8 @@
 
 As cinco tabelas do banco e como elas se ligam. Todo valor em dinheiro fica em **centavos, como número inteiro** (R$ 12,50 = 1250).
 
+No código, as tabelas estão em [app/modelos.py](../app/modelos.py). O que aparece na coluna Regra vira restrição no próprio banco, então um valor fora da regra é recusado mesmo que passe pelo código.
+
 ## Diagrama
 
 ```mermaid
@@ -67,7 +69,7 @@ Os investidores, pessoas e robôs.
 | Campo | Tipo | Regra | Para que serve |
 |---|---|---|---|
 | `id` | inteiro | chave primária | Identifica o investidor |
-| `nome` | texto | obrigatório | Nome que aparece no ranking |
+| `nome` | texto | obrigatório, até 50 caracteres | Nome que aparece no ranking |
 | `saldo` | inteiro (centavos) | ≥ 0 | Dinheiro livre para novas ordens |
 | `saldo_reservado` | inteiro (centavos) | ≥ 0 | Dinheiro travado em ordens de compra abertas |
 | `eh_bot` | booleano | padrão: falso | Diz se o investidor é um robô |
