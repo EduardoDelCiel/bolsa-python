@@ -4,7 +4,7 @@ Registro do que já foi feito, do que foi decidido e do que ainda falta decidir,
 
 Ao fechar uma etapa: atualizar a tabela de progresso do [README](../README.md#progresso), registrar a etapa no [histórico](#histórico) e passar para [decisões](#decisões) o que sair dos pontos em aberto.
 
-Próximo passo: **Etapa 5, Consultas de mercado** (livro de ofertas, histórico de negócios e ranking). Há um [ponto em aberto](#pontos-em-aberto) que mexe com o ranking.
+Próximo passo: **Etapa 6, Testes** (pytest, testes do motor, da regra de ouro e da API). Antes de começar, falta decidir o [ponto em aberto](#pontos-em-aberto) sobre o GitHub Actions.
 
 ## Organização
 
@@ -69,31 +69,38 @@ Da Etapa 4:
 - Os horários (`criada_em` e `executado_em`) estão em UTC, porque vêm do relógio do banco.
 - A documentação em `/docs` já vem com exemplos preenchidos em `POST /usuarios` e `POST /ordens`.
 
+Da Etapa 5:
+
+- Preços fora da realidade: fica como está. A carteira e o ranking usam o último preço, como no plano, e um negócio de 1 ação a um preço absurdo muda o patrimônio de todos até o próximo negócio. É uma limitação conhecida, explicada em [como-funciona-a-bolsa.md](como-funciona-a-bolsa.md#8-patrimônio-e-ranking). Os robôs da Etapa 7 negociam perto do último preço.
+- O ranking calcula o patrimônio em Python, com o mesmo `patrimonio()` da carteira (a planilha deixava escolher entre SQL e Python). Assim, ranking e carteira sempre batem. Com 2.000 investidores, ele respondeu em menos de meio segundo; se um dia ficar lento, a conta pode passar para uma consulta SQL. O SQL da etapa ficou no livro de ofertas (`GROUP BY`, `SUM` e `COUNT`) e no histórico (`ORDER BY` e `LIMIT`).
+- As consultas ficam em `app/mercado.py`, que só lê o banco.
+- Livro de ofertas: mostra todos os preços que têm ordem esperando, sem limite de níveis. Cada preço traz a quantidade somada e quantas ordens são, e a resposta traz também o último preço da ação.
+- Histórico: 20 negócios por padrão, e o `?limite=` vai de 1 a 100. Ele usa o mesmo formato dos negócios de `POST /ordens` e é ordenado pelo `id`, porque o horário pode empatar.
+- Ranking: pessoas e robôs na mesma lista, com o `eh_bot` mostrando quem é robô. Quem empata divide a colocação (1, 2, 2, 4...) e aparece na ordem de cadastro. O campo se chama `colocacao` para não confundir com posição, que no projeto é a quantidade de ações que o investidor tem de uma empresa.
+- O código da ação na URL aceita minúsculas, como no corpo de `POST /ordens`. Os dois usam o tipo `Codigo`, de `app/schemas.py`.
+
 ## Pontos em aberto
 
 Coisas que o plano não define e que precisam ser decididas na etapa indicada.
 
-- **Preços fora da realidade (Etapa 5):** a carteira e o ranking usam o último preço, e um único negócio de 1 ação muda esse preço para todo mundo. Se dois investidores combinarem a compra e a venda de 1 FOGU3 a R$ 9.000, as 100 FOGU3 de cada investidor passam a valer R$ 900.000, e o ranking deixa de mostrar quem negociou melhor. Os robôs da Etapa 7 também podem fazer isso sem querer, se escolherem preços muito ao acaso. Deixar como está, como num mercado de verdade com pouco movimento, ou recusar ordens com preço muito longe do último (a B3 tem algo parecido, o túnel de negociação)?
+- **GitHub Actions (Etapa 6):** o PDF sugere rodar os testes automaticamente no GitHub a cada push, mas a planilha não tem tarefa para isso. Fazer junto com os testes, deixar para o portfólio (Etapa 10) ou não fazer?
 
 ## Lembretes
-
-Etapa 5:
-
-- O livro de ofertas soma a `quantidade_restante` das ordens abertas ou parciais (`NO_LIVRO`, em `app/motor.py`), agrupada por preço: compras do maior preço para o menor e vendas do menor para o maior, a mesma ordem da fila do motor.
-- O histórico vem da tabela `negocios`, do mais recente para o mais antigo. Como o `executado_em` pode empatar, o desempate é pelo `id` (o maior é o mais novo).
-- O ranking usa o mesmo cálculo da carteira, `patrimonio()` em `app/carteira.py`, que já conta o que está reservado em ordens.
 
 Etapa 6:
 
 - O cadastro de investidor é o único momento em que entra dinheiro e ação no sistema. O teste da regra de ouro mede os totais depois dos cadastros e confere que eles não mudam com as ordens e os negócios.
 - Os testes não devem usar o `bolsa.db`. Uma saída é apontar a `DATABASE_URL` para outro arquivo antes de importar o app.
-- Os casos conferidos na Etapa 4 (ver o [histórico](#etapa-4-motor-de-ordens-09122026)) podem virar os testes do motor. Ele pode ser testado direto, sem HTTP: `motor.enviar_ordem(sessao, usuario_id, codigo, lado, quantidade, preco)`, com o preço em centavos.
+- Os casos conferidos nas Etapas 4 e 5 (ver o [histórico](#histórico)) podem virar os testes. O motor pode ser testado direto, sem HTTP: `motor.enviar_ordem(sessao, usuario_id, codigo, lado, quantidade, preco)`, com o preço em centavos.
+- O `TestClient` do FastAPI vem do Starlette, que na versão 1.10 pede o pacote `httpx2`. Com o `httpx` comum ele ainda funciona, mas avisa que esse uso está obsoleto.
 
 Etapa 7:
 
 - Para um robô, ordem recusada é normal: o saldo acabou, faltam ações ou a ordem casaria com outra dele. Ele trata o erro 400 e segue em frente.
 - O formador de mercado precisa cancelar as próprias ordens antigas antes de mandar as novas. Senão, quando o preço muda, a compra nova pode bater na venda antiga dele e ser recusada.
 - Até a Etapa 8, a simulação manda uma ordem por vez, sem robôs rodando em paralelo (ver concorrência, abaixo).
+- O ranking mostra todos os investidores do banco, inclusive os robôs de simulações antigas, porque cada robô cria um investidor novo (tarefa 27). Para o ranking final da simulação (tarefa 30), começar com um `bolsa.db` novo ou mostrar só os investidores criados naquela rodada.
+- Rotas que os robôs vão usar: o último preço vem de `GET /acoes`, o seguidor de tendência olha `GET /acoes/{codigo}/negocios?limite=` e o formador de mercado acompanha as próprias ordens em `GET /usuarios/{id}/ordens`.
 
 Etapa 8:
 
@@ -154,3 +161,15 @@ Também entraram o `requirements.txt`, o banco no `.gitignore` e, no README, a i
 Também entraram `GET /usuarios/{id}/ordens`, a regra de autonegociação e, no README, um exemplo de resposta de `POST /ordens`. As tabelas não mudaram, então o `bolsa.db` da Etapa 3 continua valendo.
 
 Conferido pela API: o [exemplo completo](como-funciona-a-bolsa.md#7-exemplo-completo-uma-compra-encontrando-vendas) saiu com os mesmos números (a Ana paga R$ 119,40, recebe R$ 5,60 de volta, o Bruno recebe R$ 71,40, a Carla R$ 48,00 e o último preço fica em R$ 12,00), assim como a sobra que fica `parcial`, os cancelamentos, a autonegociação e as recusas 400, 404 e 422. Em 4.500 ordens e cancelamentos ao acaso, o total de dinheiro e de ações não mudou, as reservas bateram com as ordens abertas e o livro nunca ficou cruzado.
+
+### Etapa 5: Consultas de mercado (09/12/2026)
+
+| Tarefa | Resultado |
+|---|---|
+| 20. Livro de ofertas | `GET /acoes/{codigo}/livro` mostra as compras e as vendas que estão esperando, com as quantidades somadas por preço e o número de ordens em cada um. O livro do exemplo da seção 2 de [como-funciona-a-bolsa.md](como-funciona-a-bolsa.md#2-livro-de-ofertas-o-book) saiu igual, com os 9 a R$ 12,00 somando duas ordens. |
+| 21. Histórico de negócios | `GET /acoes/{codigo}/negocios` lista os negócios do mais recente ao mais antigo, 20 por padrão ou quantos o `?limite=` pedir. |
+| 22. Ranking | `GET /ranking` ordena os investidores pelo patrimônio. Conferido que ele muda quando os preços mudam: depois de um negócio que levou a MEME11 de R$ 1,99 para R$ 3,00, quem tinha 150 MEME11 passou à frente de quem tinha 50. |
+
+Também entraram o `app/mercado.py`, a seção [Patrimônio e ranking](como-funciona-a-bolsa.md#8-patrimônio-e-ranking) e, no README, exemplos de resposta do livro e do ranking. As tabelas não mudaram, então o `bolsa.db` das etapas anteriores continua valendo.
+
+Conferido pela API: a ordem parcial aparece no livro só com o que falta, a ordem executada ou cancelada sai dele, o patrimônio do ranking bate com o da carteira de cada investidor e quem empata divide a colocação. Os testes das Etapas 3 e 4 continuaram passando.

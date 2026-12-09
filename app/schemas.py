@@ -10,6 +10,10 @@ from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, StringConstr
 # com o serializer, ele sai no JSON como número (12.5).
 Reais = Annotated[Decimal, PlainSerializer(float, return_type=float, when_used="json")]
 
+# Código da ação, no corpo ou na URL. Aceita minúsculas e espaços nas pontas:
+# " paoq3" vira "PAOQ3".
+Codigo = Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True)]
+
 
 def em_reais(centavos: int) -> Decimal:
     return Decimal(centavos) / 100
@@ -74,7 +78,7 @@ class OrdemEntrada(BaseModel):
     )
 
     usuario_id: int  # até o login da Etapa 8, a ordem diz quem é o dono
-    codigo: Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True)]
+    codigo: Codigo
     lado: Literal["compra", "venda"]
     quantidade: int = Field(gt=0)
     # Preço limite, com no máximo duas casas decimais. O teto de R$ 1 milhão
@@ -105,3 +109,24 @@ class OrdemSaida(BaseModel):
 
 class OrdemEnviada(OrdemSaida):
     negocios: list[NegocioSaida]  # os que saíram assim que a ordem chegou
+
+
+class NivelDePrecoSaida(BaseModel):
+    preco: Reais
+    quantidade: int  # soma do que falta negociar nas ordens desse preço
+    ordens: int  # quantas ordens estão esperando nesse preço
+
+
+class LivroSaida(BaseModel):
+    codigo: str
+    ultimo_preco: Reais
+    compras: list[NivelDePrecoSaida]  # do maior preço para o menor
+    vendas: list[NivelDePrecoSaida]  # do menor preço para o maior
+
+
+class ColocacaoSaida(BaseModel):
+    colocacao: int  # quem empata divide a colocação
+    id: int
+    nome: str
+    eh_bot: bool
+    patrimonio: Reais

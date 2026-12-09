@@ -2,7 +2,7 @@
 
 Simulador de bolsa de valores com empresas inventadas, feito em Python.
 
-> Em desenvolvimento: Etapas 1 a 4 concluídas. A API já cadastra investidores e tem o motor de ordens funcionando: reserva, casamento, liquidação e cancelamento. A próxima é a Etapa 5 (Consultas de mercado). Veja o [progresso](#progresso).
+> Em desenvolvimento: Etapas 1 a 5 concluídas. A API já tem o motor de ordens e as consultas de mercado: livro de ofertas, histórico de negócios e ranking. A próxima é a Etapa 6 (Testes). Veja o [progresso](#progresso).
 
 ## Sobre o projeto
 
@@ -88,10 +88,10 @@ No banco, o dinheiro fica em centavos, como número inteiro (R$ 12,50 = 1250), p
 | DELETE | `/ordens/{id}` | Cancela uma ordem aberta e libera o que estava reservado | 4 |
 | GET | `/usuarios/{id}/ordens` | Lista as ordens do investidor que ainda estão no livro | 4 |
 | GET | `/acoes/{codigo}/livro` | Livro de ofertas, com as quantidades somadas por preço | 5 |
-| GET | `/acoes/{codigo}/negocios` | Últimos negócios da ação, do mais recente ao mais antigo | 5 |
-| GET | `/ranking` | Investidores ordenados por patrimônio | 5 |
+| GET | `/acoes/{codigo}/negocios` | Últimos negócios da ação, do mais recente ao mais antigo (20, ou quantos o `?limite=` pedir, até 100) | 5 |
+| GET | `/ranking` | Investidores, pessoas e robôs, ordenados por patrimônio | 5 |
 
-A coluna Etapa indica em qual etapa do [plano](#progresso) cada rota é feita; as das Etapas 3 e 4 já funcionam. Na API, os valores em dinheiro são em reais, e a conversão para centavos é feita internamente. Nas respostas, eles vêm como número (R$ 12,50 aparece como `12.5`); nas ordens, o preço aceita até duas casas decimais (`12.50`).
+A coluna Etapa indica em qual etapa do [plano](#progresso) cada rota foi feita, e todas já funcionam. Na API, os valores em dinheiro são em reais, e a conversão para centavos é feita internamente. Nas respostas, eles vêm como número (R$ 12,50 aparece como `12.5`); nas ordens, o preço aceita até duas casas decimais (`12.50`).
 
 Exemplos do corpo das requisições:
 
@@ -151,6 +151,40 @@ Exemplo de resposta de `POST /ordens`, com a compra da Ana do [exemplo completo]
 
 Quando não há contraparte, a ordem fica no livro como `aberta` e `negocios` vem vazio; se só uma parte casou, ela fica como `parcial`. `DELETE /ordens/{id}` e `GET /usuarios/{id}/ordens` devolvem as ordens no mesmo formato, sem a lista de negócios. Os horários estão em UTC.
 
+Exemplo de resposta de `GET /acoes/PAOQ3/livro`, com o livro do mesmo exemplo antes da compra da Ana. Em cima de cada lado fica quem tem prioridade; `quantidade` é a soma do que falta negociar nas ordens daquele preço, e `ordens` diz quantas são:
+
+```json
+{
+  "codigo": "PAOQ3",
+  "ultimo_preco": 12.5,
+  "compras": [
+    { "preco": 11.5, "quantidade": 8, "ordens": 1 },
+    { "preco": 11.2, "quantidade": 5, "ordens": 1 }
+  ],
+  "vendas": [
+    { "preco": 11.9, "quantidade": 6, "ordens": 1 },
+    { "preco": 12.0, "quantidade": 9, "ordens": 2 },
+    { "preco": 12.8, "quantidade": 10, "ordens": 1 }
+  ]
+}
+```
+
+`GET /acoes/{codigo}/negocios` devolve os negócios no mesmo formato da lista `negocios` de `POST /ordens`.
+
+Exemplo de resposta de `GET /ranking`, logo depois da compra da Ana. A PAOQ3 foi de R$ 12,50 para R$ 12,00, e quem não negociou ficou com R$ 28.143. A Ana pagou R$ 11,90 em 6 ações que agora valem R$ 12,00 e ficou R$ 0,60 à frente; o Bruno, que vendeu essas ações, ficou R$ 0,60 atrás. Quem empata divide a colocação:
+
+```json
+[
+  { "colocacao": 1, "id": 1, "nome": "Ana", "eh_bot": false, "patrimonio": 28143.6 },
+  { "colocacao": 2, "id": 3, "nome": "Carla", "eh_bot": false, "patrimonio": 28143.0 },
+  { "colocacao": 2, "id": 4, "nome": "Davi", "eh_bot": false, "patrimonio": 28143.0 },
+  { "colocacao": 2, "id": 5, "nome": "Eva", "eh_bot": false, "patrimonio": 28143.0 },
+  { "colocacao": 2, "id": 6, "nome": "Fábio", "eh_bot": false, "patrimonio": 28143.0 },
+  { "colocacao": 2, "id": 7, "nome": "Gabi", "eh_bot": false, "patrimonio": 28143.0 },
+  { "colocacao": 7, "id": 2, "nome": "Bruno", "eh_bot": false, "patrimonio": 28142.4 }
+]
+```
+
 Códigos de resposta:
 
 | Código | Quando |
@@ -160,7 +194,7 @@ Códigos de resposta:
 | 400 Bad Request | A operação esbarra numa regra de negócio: saldo ou ações insuficientes, ordem que casaria com outra do mesmo investidor ou ordem que já foi executada ou cancelada |
 | 401 Unauthorized | Rota protegida chamada sem token (a partir da Etapa 8, com o login) |
 | 404 Not Found | Recurso não encontrado (investidor, ação ou ordem) |
-| 422 Unprocessable Entity | Dados em formato inválido, como quantidade 0 ou preço com três casas decimais (o FastAPI responde sozinho) |
+| 422 Unprocessable Entity | Dados em formato inválido, como quantidade 0, preço com três casas decimais ou `limite` acima de 100 (o FastAPI responde sozinho) |
 
 ## Tecnologias
 
@@ -228,7 +262,7 @@ A API sobe em http://127.0.0.1:8000, e a documentação interativa, onde dá par
 - Para começar do zero, pare o servidor e apague o `bolsa.db`. Também é preciso apagar quando um modelo muda, porque as tabelas que já existem não são alteradas.
 - O cadastro das empresas também roda sem subir a API, com `python -m app.seed`. Ele só insere as empresas que ainda não estão no banco.
 - Para usar outro banco, defina a variável de ambiente `DATABASE_URL` (sem ela, o padrão é `sqlite:///./bolsa.db`).
-- Para ver um negócio sair pelo `/docs`: cadastre dois investidores em `POST /usuarios`, envie uma venda de um e uma compra do outro pelo mesmo preço em `POST /ordens` e confira as duas carteiras.
+- Para ver um negócio sair pelo `/docs`: cadastre dois investidores em `POST /usuarios` e envie uma venda de um em `POST /ordens`. Ela aparece no livro, em `GET /acoes/{codigo}/livro`. Depois envie uma compra do outro pelo mesmo preço e confira as duas carteiras, o histórico em `GET /acoes/{codigo}/negocios` e o `GET /ranking`.
 
 ## Progresso
 
@@ -240,8 +274,8 @@ O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o históric
 | 2. Planejamento | Empresas fictícias, modelo de dados e lista de rotas da API | Concluída |
 | 3. Base da API | FastAPI, banco de dados, cadastro de empresas e investidores, carteira | Concluída |
 | 4. Motor de ordens | Envio de ordens, reserva, casamento com prioridade preço-tempo, execução parcial, liquidação, cancelamento e último preço | Concluída |
-| 5. Consultas de mercado | Livro de ofertas, histórico de negócios e ranking | Próxima |
-| 6. Testes | pytest, testes do motor, da regra de ouro e da API | A fazer |
+| 5. Consultas de mercado | Livro de ofertas, histórico de negócios e ranking | Concluída |
+| 6. Testes | pytest, testes do motor, da regra de ouro e da API | Próxima |
 | 7. Robôs | Robôs com estratégias diferentes e simulação com ranking | A fazer |
 | 8. Profissionalizar | PostgreSQL com Docker, login com JWT e concorrência | A fazer |
 | 9. Extras (opcional) | Notícias aleatórias, candles, tempo real e tela simples | A fazer |
@@ -255,6 +289,7 @@ bolsa-python/
 │   ├── banco.py                   # conexão com o banco e criação das tabelas
 │   ├── carteira.py                # cadastro de investidor e cálculo do patrimônio
 │   ├── main.py                    # rotas da API
+│   ├── mercado.py                 # consultas de mercado: livro de ofertas, histórico e ranking
 │   ├── modelos.py                 # as 5 tabelas, em classes do SQLAlchemy
 │   ├── motor.py                   # motor de ordens: reserva, casamento, liquidação e cancelamento
 │   ├── schemas.py                 # formato dos dados que entram e saem da API

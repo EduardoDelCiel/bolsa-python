@@ -3,18 +3,22 @@
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import carteira, motor
+from app import carteira, mercado, motor
 from app.banco import SessaoLocal, criar_tabelas, obter_sessao
 from app.modelos import Acao, Negocio, Ordem, Usuario
 from app.schemas import (
     AcaoSaida,
     CarteiraSaida,
+    Codigo,
+    ColocacaoSaida,
+    LivroSaida,
     NegocioSaida,
+    NivelDePrecoSaida,
     OrdemEntrada,
     OrdemEnviada,
     OrdemSaida,
@@ -156,6 +160,64 @@ def cancelar_ordem(ordem_id: int, sessao: Sessao) -> OrdemSaida:
     return OrdemSaida(**dados_da_ordem(ordem))
 
 
+@app.get(
+    "/acoes/{codigo}/livro",
+    responses={404: {"description": "Ação não encontrada"}},
+)
+def ver_livro(codigo: Codigo, sessao: Sessao) -> LivroSaida:
+    """Livro de ofertas: as ordens que estão esperando, somadas por preço.
+
+    Em cima de cada lado fica quem tem prioridade: a compra mais cara e a venda
+    mais barata.
+    """
+    acao = buscar_acao(sessao, codigo)
+    return LivroSaida(
+        codigo=acao.codigo,
+        ultimo_preco=em_reais(acao.ultimo_preco),
+        compras=montar_niveis(mercado.livro_de_ofertas(sessao, acao.id, "compra")),
+        vendas=montar_niveis(mercado.livro_de_ofertas(sessao, acao.id, "venda")),
+    )
+
+
+@app.get(
+    "/acoes/{codigo}/negocios",
+    responses={404: {"description": "Ação não encontrada"}},
+)
+def listar_negocios(
+    codigo: Codigo,
+    sessao: Sessao,
+    limite: Annotated[
+        int, Query(ge=1, le=100, description="Quantos negócios mostrar, de 1 a 100")
+    ] = 20,
+) -> list[NegocioSaida]:
+    """Últimos negócios da ação, do mais recente ao mais antigo."""
+    acao = buscar_acao(sessao, codigo)
+    negocios = mercado.ultimos_negocios(sessao, acao.id, limite)
+    return [montar_negocio(negocio) for negocio in negocios]
+
+
+@app.get("/ranking")
+def ver_ranking(sessao: Sessao) -> list[ColocacaoSaida]:
+    """Investidores, pessoas e robôs, do maior para o menor patrimônio."""
+    return [
+        ColocacaoSaida(
+            colocacao=linha.colocacao,
+            id=linha.usuario.id,
+            nome=linha.usuario.nome,
+            eh_bot=linha.usuario.eh_bot,
+            patrimonio=em_reais(linha.patrimonio),
+        )
+        for linha in mercado.ranking(sessao)
+    ]
+
+
+def buscar_acao(sessao: Session, codigo: str) -> Acao:
+    acao = sessao.scalar(select(Acao).where(Acao.codigo == codigo))
+    if acao is None:
+        raise HTTPException(status_code=404, detail=f"Ação {codigo} não encontrada")
+    return acao
+
+
 def montar_carteira(usuario: Usuario) -> CarteiraSaida:
     # Uma posição zerada continua no banco, mas não aparece na carteira.
     acoes = [
@@ -205,3 +267,14 @@ def montar_negocio(negocio: Negocio) -> NegocioSaida:
         quantidade=negocio.quantidade,
         executado_em=negocio.executado_em,
     )
+
+
+def montar_niveis(niveis: list[mercado.NivelDePreco]) -> list[NivelDePrecoSaida]:
+    return [
+        NivelDePrecoSaida(
+            preco=em_reais(nivel.preco),
+            quantidade=nivel.quantidade,
+            ordens=nivel.ordens,
+        )
+        for nivel in niveis
+    ]

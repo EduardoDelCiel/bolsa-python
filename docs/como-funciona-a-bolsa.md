@@ -1,6 +1,6 @@
 # Como funciona a bolsa
 
-Aqui estão as regras que o simulador segue. Elas são a base do motor de ordens, que está em [app/motor.py](../app/motor.py).
+Aqui estão as regras que o simulador segue. Elas são a base do motor de ordens, em [app/motor.py](../app/motor.py), e das consultas de mercado, em [app/mercado.py](../app/mercado.py).
 
 > Os exemplos usam a PAOQ3 (Padaria Quântica), uma das empresas da bolsa. A lista completa está no [README](../README.md#empresas-da-bolsa).
 
@@ -43,7 +43,7 @@ Exemplo de livro da PAOQ3, com as quantidades somadas por preço:
 | 5 | 11,20 | 12,00 | 9 |
 | | | 12,80 | 10 |
 
-Os 9 a R$ 12,00, por exemplo, são duas ordens somadas (4 da Carla e 5 do Davi), como mostra o [exemplo completo](#7-exemplo-completo-uma-compra-encontrando-vendas).
+Os 9 a R$ 12,00, por exemplo, são duas ordens somadas (4 da Carla e 5 do Davi), como mostra o [exemplo completo](#7-exemplo-completo-uma-compra-encontrando-vendas). Na API, esse livro sai em `GET /acoes/PAOQ3/livro`, que também diz quantas ordens há em cada preço ([exemplo de resposta no README](../README.md#rotas-da-api)).
 
 - **Melhor compra** (em inglês, *bid*): R$ 11,50, o máximo que alguém aceita pagar agora.
 - **Melhor venda** (*ask*): R$ 11,90, o mínimo que alguém aceita receber agora.
@@ -176,6 +176,14 @@ Se a Ana tivesse pedido **20 ações por até R$ 12,00**, ela levaria 6 do Bruno
 
 Dos R$ 240,00 reservados (20 × R$ 12,00), R$ 179,40 foram pagos, R$ 0,60 voltam para o saldo livre (as 6 ações do Bruno saíram R$ 0,10 mais baratas que o limite) e **R$ 60,00 continuam travados** para as 5 ações que faltam.
 
+## 8. Patrimônio e ranking
+
+O **patrimônio** de um investidor é o dinheiro (livre e reservado) mais as ações (livres e reservadas) pelo último preço. O **ranking** lista todos os investidores, pessoas e robôs, do maior para o menor patrimônio. Quem empata divide a colocação.
+
+Como o último preço vale para todo mundo, um negócio muda o patrimônio até de quem não negociou. No exemplo completo, a PAOQ3 foi de R$ 12,50 para R$ 12,00, e quem tinha 100 ações e ficou parado perdeu R$ 50,00 (de R$ 28.193 para R$ 28.143). A Ana pagou R$ 11,90 em 6 ações que agora valem R$ 12,00 e ficou R$ 0,60 acima disso, em 1º lugar; o Bruno, que vendeu essas 6 ações, ficou R$ 0,60 abaixo, em último.
+
+Isso também quer dizer que basta um negócio, mesmo de 1 ação, para mudar o preço que vale para todos. Um preço muito fora da realidade mexe no ranking até o próximo negócio. O simulador aceita isso, como num mercado de verdade com pouco movimento, e os robôs da Etapa 7 negociam perto do último preço.
+
 ## Glossário
 
 | Termo | Significado |
@@ -194,5 +202,5 @@ Dos R$ 240,00 reservados (20 × R$ 12,00), R$ 179,40 foram pagos, R$ 0,60 voltam
 | Último preço | Preço do negócio mais recente da ação. |
 | Posição | Quantas ações de uma empresa o investidor tem. |
 | Carteira | O dinheiro e as ações de um investidor. |
-| Patrimônio | Dinheiro + ações × último preço, contando também o que está reservado em ordens. |
+| Patrimônio | Dinheiro + ações × último preço, contando também o que está reservado em ordens. É o que ordena o ranking. |
 | Formador de mercado | Quem deixa ofertas dos dois lados do livro e ganha com o spread. |
