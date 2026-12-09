@@ -1,9 +1,10 @@
 """Formato dos dados que entram e saem da API. Aqui o dinheiro é em reais."""
 
+from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, StringConstraints
 
 # Valor em reais. O Pydantic devolve Decimal como texto ("12.5");
 # com o serializer, ele sai no JSON como número (12.5).
@@ -14,9 +15,18 @@ def em_reais(centavos: int) -> Decimal:
     return Decimal(centavos) / 100
 
 
+def em_centavos(reais: Decimal) -> int:
+    # Conta feita com Decimal, que é exato. Com float, int(0.29 * 100) daria 28.
+    return int(reais * 100)
+
+
 class UsuarioEntrada(BaseModel):
-    # tira os espaços das pontas antes de conferir o tamanho
-    model_config = ConfigDict(str_strip_whitespace=True)
+    # Tira os espaços das pontas antes de conferir o tamanho. O exemplo
+    # aparece já preenchido no /docs.
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        json_schema_extra={"examples": [{"nome": "Ana", "eh_bot": False}]},
+    )
 
     nome: str = Field(min_length=1, max_length=50)
     eh_bot: bool = False
@@ -46,3 +56,52 @@ class CarteiraSaida(BaseModel):
     acoes: list[PosicaoSaida]
     valor_em_acoes: Reais
     patrimonio: Reais
+
+
+class OrdemEntrada(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "usuario_id": 1,
+                    "codigo": "PAOQ3",
+                    "lado": "compra",
+                    "quantidade": 10,
+                    "preco": 12.50,
+                }
+            ]
+        }
+    )
+
+    usuario_id: int  # até o login da Etapa 8, a ordem diz quem é o dono
+    codigo: Annotated[str, StringConstraints(strip_whitespace=True, to_upper=True)]
+    lado: Literal["compra", "venda"]
+    quantidade: int = Field(gt=0)
+    # Preço limite, com no máximo duas casas decimais. O teto de R$ 1 milhão
+    # evita números grandes demais para o banco.
+    preco: Decimal = Field(gt=0, le=1_000_000, decimal_places=2)
+
+
+class NegocioSaida(BaseModel):
+    id: int
+    ordem_compra_id: int
+    ordem_venda_id: int
+    preco: Reais
+    quantidade: int
+    executado_em: datetime  # UTC
+
+
+class OrdemSaida(BaseModel):
+    id: int
+    usuario_id: int
+    codigo: str
+    lado: str
+    preco: Reais
+    quantidade: int
+    quantidade_restante: int
+    status: str
+    criada_em: datetime  # UTC
+
+
+class OrdemEnviada(OrdemSaida):
+    negocios: list[NegocioSaida]  # os que saíram assim que a ordem chegou

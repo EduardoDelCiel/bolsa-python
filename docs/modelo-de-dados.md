@@ -109,7 +109,7 @@ Os pedidos de compra e venda.
 | `lado` | texto | `compra` ou `venda` | Se é compra ou venda |
 | `preco` | inteiro (centavos) | > 0 | Preço limite |
 | `quantidade` | inteiro | > 0 | Quantidade pedida |
-| `quantidade_restante` | inteiro | entre 0 e `quantidade` | Quanto ainda falta negociar |
+| `quantidade_restante` | inteiro | entre 0 e `quantidade` | Quanto ainda falta negociar (numa ordem cancelada, quanto foi cancelado) |
 | `status` | texto | `aberta`, `parcial`, `executada` ou `cancelada` | Situação da ordem |
 | `criada_em` | data e hora | obrigatório | Quando a ordem chegou |
 

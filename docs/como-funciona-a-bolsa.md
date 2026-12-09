@@ -1,6 +1,6 @@
 # Como funciona a bolsa
 
-Aqui estão as regras que o simulador segue. Elas são a base do motor de ordens (Etapa 4), então vale entender bem antes de programar.
+Aqui estão as regras que o simulador segue. Elas são a base do motor de ordens, que está em [app/motor.py](../app/motor.py).
 
 > Os exemplos usam a PAOQ3 (Padaria Quântica), uma das empresas da bolsa. A lista completa está no [README](../README.md#empresas-da-bolsa).
 
@@ -66,7 +66,9 @@ Quando uma ordem nova chega, ela é comparada com o **outro lado** do livro: uma
 flowchart TD
     A[Nova ordem] --> B{Tem dinheiro ou ações livres suficientes?}
     B -- não --> X[Ordem recusada]
-    B -- sim --> C[Reserva o dinheiro ou as ações]
+    B -- sim --> S{Casaria com uma ordem do próprio investidor?}
+    S -- sim --> X
+    S -- não --> C[Reserva o dinheiro ou as ações]
     C --> D{Existe ordem do outro lado com preço compatível?}
     D -- sim --> E[Fecha negócio com a melhor delas]
     E --> F{A ordem nova ainda tem quantidade?}
@@ -122,7 +124,14 @@ A reserva é liberada quando a ordem:
 
 ## 5. Sem autonegociação
 
-Ninguém fecha negócio consigo mesmo: a compra da Ana não casa com a venda da própria Ana. Como o motor vai tratar esse caso será decidido na Etapa 4 (ver [pontos em aberto](anotacoes.md#pontos-em-aberto)).
+Ninguém fecha negócio consigo mesmo: a compra da Ana não casa com a venda da própria Ana.
+
+Se, seguindo a prioridade preço-tempo, a ordem nova chegaria numa ordem da própria Ana, ela é **recusada** (erro 400) e nada acontece: nem reserva, nem negócio com os outros investidores. Para enviar essa ordem, a Ana cancela antes a ordem antiga. Assim o livro nunca fica com uma compra mais cara que uma venda.
+
+Exemplo: a Ana tem uma venda de 5 PAOQ3 a R$ 12,00 no livro e, antes dela na fila, só está a venda do Bruno: 6 ações a R$ 11,90.
+
+- Uma compra de 10 a R$ 12,50 da Ana levaria as 6 do Bruno e depois chegaria na venda dela mesma: é recusada.
+- Uma compra de 6 a R$ 12,50 é atendida inteira pelo Bruno antes de chegar na venda dela: passa normalmente.
 
 ## 6. Regra de ouro
 

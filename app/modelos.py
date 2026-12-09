@@ -91,6 +91,9 @@ class Ordem(Base):
     status: Mapped[str] = mapped_column(String(10), default="aberta")
     criada_em: Mapped[datetime] = mapped_column(server_default=func.now())
 
+    usuario: Mapped[Usuario] = relationship()
+    acao: Mapped[Acao] = relationship(lazy="selectin")
+
 
 class Negocio(Base):
     __tablename__ = "negocios"

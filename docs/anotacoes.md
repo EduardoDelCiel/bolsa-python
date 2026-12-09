@@ -4,7 +4,7 @@ Registro do que já foi feito, do que foi decidido e do que ainda falta decidir,
 
 Ao fechar uma etapa: atualizar a tabela de progresso do [README](../README.md#progresso), registrar a etapa no [histórico](#histórico) e passar para [decisões](#decisões) o que sair dos pontos em aberto.
 
-Próximo passo: **Etapa 4, Motor de ordens** (envio de ordens com reserva, casamento com prioridade preço-tempo, execução parcial, liquidação, cancelamento e último preço). Antes de começar, falta decidir a [autonegociação](#pontos-em-aberto).
+Próximo passo: **Etapa 5, Consultas de mercado** (livro de ofertas, histórico de negócios e ranking). Há um [ponto em aberto](#pontos-em-aberto) que mexe com o ranking.
 
 ## Organização
 
@@ -55,32 +55,53 @@ Da Etapa 3:
 - A carteira mostra só as ações que o investidor tem (livres ou reservadas), na ordem da lista de empresas. Uma posição zerada continua no banco, mas não aparece.
 - As dependências ficam no `requirements.txt` com a versão exata. Testado com Python 3.12, 3.13 e 3.14.
 
+Da Etapa 4:
+
+- O motor fica em `app/motor.py` e não sabe nada de HTTP. Quando uma regra impede a operação, ele levanta `OperacaoRecusada` ou `NaoEncontrado`, e a API transforma isso em erro 400 ou 404. Tudo é conferido antes de mudar qualquer coisa, então uma ordem recusada não deixa rastro.
+- Cada ordem é gravada num único commit: a reserva, os negócios e a liquidação entram juntos no banco.
+- Autonegociação: a ordem que casaria com outra do mesmo investidor é recusada com erro 400, e nada muda. Para enviá-la, é preciso cancelar antes a ordem antiga. A conferência segue a fila do livro, então, se as ordens de outros investidores que vêm antes já atendem a ordem nova inteira, ela passa. Assim o livro nunca fica cruzado (compra mais cara que venda). Exemplo em [como-funciona-a-bolsa.md](como-funciona-a-bolsa.md#5-sem-autonegociação).
+- Até o login da Etapa 8, `DELETE /ordens/{id}` cancela só pelo id, sem conferir quem é o dono.
+- Só dá para cancelar uma ordem `aberta` ou `parcial`; cancelar uma ordem executada ou já cancelada dá erro 400. Na ordem cancelada, `quantidade_restante` guarda quanto foi cancelado.
+- Validação da ordem: quantidade inteira maior que zero e preço maior que zero, com até duas casas decimais e no máximo R$ 1.000.000. O código da ação aceita minúsculas e espaços nas pontas (`" paoq3"` vira `PAOQ3`). Fora disso, erro 422.
+- O preço chega como `Decimal` e vira centavos com `int(preco * 100)`, sem passar por float: `int(0.29 * 100)` daria 28.
+- `POST /ordens` devolve a ordem e os negócios que ela fechou na hora. `GET /usuarios/{id}/ordens` lista só as ordens que estão no livro (abertas ou parciais), da mais antiga para a mais nova.
+- As mensagens de erro trazem os valores, como "Saldo insuficiente: a compra precisa de R$ 12.500,00 e o saldo livre é R$ 9.880,60".
+- Os horários (`criada_em` e `executado_em`) estão em UTC, porque vêm do relógio do banco.
+- A documentação em `/docs` já vem com exemplos preenchidos em `POST /usuarios` e `POST /ordens`.
+
 ## Pontos em aberto
 
 Coisas que o plano não define e que precisam ser decididas na etapa indicada.
 
-- **Autonegociação (Etapa 4):** quando uma ordem da Ana encontra outra ordem da própria Ana no livro, o motor pula essa ordem e continua procurando, ou recusa a ordem nova? Se pular, o livro pode ficar "cruzado" (compra mais cara que venda) com ordens da mesma pessoa.
+- **Preços fora da realidade (Etapa 5):** a carteira e o ranking usam o último preço, e um único negócio de 1 ação muda esse preço para todo mundo. Se dois investidores combinarem a compra e a venda de 1 FOGU3 a R$ 9.000, as 100 FOGU3 de cada investidor passam a valer R$ 900.000, e o ranking deixa de mostrar quem negociou melhor. Os robôs da Etapa 7 também podem fazer isso sem querer, se escolherem preços muito ao acaso. Deixar como está, como num mercado de verdade com pouco movimento, ou recusar ordens com preço muito longe do último (a B3 tem algo parecido, o túnel de negociação)?
 
 ## Lembretes
 
-Etapa 4:
-
-- O preço que chega em `POST /ordens` vira `Decimal` com `Field(gt=0, decimal_places=2)` e é convertido com `int(preco * 100)`. Nada de float: `int(0.29 * 100)` dá 28. Num teste com FastAPI 0.165 e Pydantic 2.14, o número do JSON chegou exato (1.99 virou `Decimal('1.99')`) e 0 ou 1.999 já voltaram com erro 422.
-- Se algum modelo mudar (ex.: um índice novo em `ordens`), apagar o `bolsa.db` antes de subir o servidor.
-
 Etapa 5:
 
+- O livro de ofertas soma a `quantidade_restante` das ordens abertas ou parciais (`NO_LIVRO`, em `app/motor.py`), agrupada por preço: compras do maior preço para o menor e vendas do menor para o maior, a mesma ordem da fila do motor.
+- O histórico vem da tabela `negocios`, do mais recente para o mais antigo. Como o `executado_em` pode empatar, o desempate é pelo `id` (o maior é o mais novo).
 - O ranking usa o mesmo cálculo da carteira, `patrimonio()` em `app/carteira.py`, que já conta o que está reservado em ordens.
 
 Etapa 6:
 
 - O cadastro de investidor é o único momento em que entra dinheiro e ação no sistema. O teste da regra de ouro mede os totais depois dos cadastros e confere que eles não mudam com as ordens e os negócios.
 - Os testes não devem usar o `bolsa.db`. Uma saída é apontar a `DATABASE_URL` para outro arquivo antes de importar o app.
+- Os casos conferidos na Etapa 4 (ver o [histórico](#etapa-4-motor-de-ordens-09122026)) podem virar os testes do motor. Ele pode ser testado direto, sem HTTP: `motor.enviar_ordem(sessao, usuario_id, codigo, lado, quantidade, preco)`, com o preço em centavos.
+
+Etapa 7:
+
+- Para um robô, ordem recusada é normal: o saldo acabou, faltam ações ou a ordem casaria com outra dele. Ele trata o erro 400 e segue em frente.
+- O formador de mercado precisa cancelar as próprias ordens antigas antes de mandar as novas. Senão, quando o preço muda, a compra nova pode bater na venda antiga dele e ser recusada.
+- Até a Etapa 8, a simulação manda uma ordem por vez, sem robôs rodando em paralelo (ver concorrência, abaixo).
 
 Etapa 8:
 
 - O login vai precisar de campos novos em `usuarios` (ex.: nome de usuário e hash da senha), e `POST /ordens` deixa de receber o `usuario_id`.
-- Sem token, as rotas protegidas devolvem 401 (é o critério da tarefa 32 da planilha).
+- Sem token, as rotas protegidas devolvem 401 (é o critério da tarefa 32 da planilha). Com o login, `DELETE /ordens/{id}` passa a conferir se a ordem é de quem está logado.
+- Concorrência (tarefa 33): mesmo com um só processo do uvicorn, as rotas rodam em várias threads. Hoje, duas ordens que chegam ao mesmo tempo podem ler os mesmos valores, e uma desfaz a conta da outra. Os dois cenários abaixo servem de teste para a correção (`SELECT ... FOR UPDATE` no PostgreSQL):
+  - 40 compras simultâneas de 1 FOGU3 a R$ 500, de um investidor com R$ 10.000: as 40 foram aceitas (só cabiam 20). As ordens abertas somavam R$ 20.000, mas o `saldo_reservado` gravado ficou entre R$ 1.000 e R$ 1.500. Quando essas ordens fossem executadas, a reserva ficaria negativa e o banco recusaria o negócio.
+  - 20 investidores comprando ao mesmo tempo a mesma venda de 5 ações: o negócio saiu uma vez só, porque as restrições do banco barraram o resto, mas numa das tentativas uma compra voltou com erro 500.
 - Para o PostgreSQL, basta apontar a `DATABASE_URL` para o banco e instalar o driver (ex.: `psycopg`). Como o `create_all` não altera tabelas, mudar um modelo sem perder os dados vai exigir migração (ex.: Alembic).
 
 ## Histórico
@@ -116,3 +137,20 @@ Depois da Etapa 2, os documentos foram revisados e comparados com o planejamento
 | 11. Ver carteira | `GET /usuarios/{id}` mostra saldo, ações e patrimônio (R$ 28.193 para quem acabou de entrar) e responde 404 se o investidor não existe. |
 
 Também entraram o `requirements.txt`, o banco no `.gitignore` e, no README, a instalação das dependências, como rodar a API e um exemplo de resposta.
+
+### Etapa 4: Motor de ordens (09/12/2026)
+
+| Tarefa | Resultado |
+|---|---|
+| 12. Receber ordens | `POST /ordens` valida a ordem (quantidade e preço maiores que zero, senão erro 422) e, se não encontra contraparte, grava a ordem como `aberta`. |
+| 13. Reservar dinheiro e ações | A compra trava quantidade × preço do saldo, e a venda trava as ações. Sem saldo ou sem ações livres, erro 400. |
+| 14. Casamento simples | A ordem que chega procura o outro lado com preço compatível e fecha o negócio na hora. |
+| 15. Prioridade preço-tempo | Vendas da mais barata para a mais cara e compras da mais cara para a mais barata; no empate, a mais antiga (menor `id`). |
+| 16. Execução parcial | A compra de 10 atendida por 6 + 4 fica `executada`. Se sobrar quantidade, a ordem fica no livro como `parcial`. |
+| 17. Liquidação | Dinheiro e ações trocam de mão pelo preço de quem estava no livro, e o comprador recebe de volta a diferença para o seu limite. |
+| 18. Cancelar ordem | `DELETE /ordens/{id}` cancela a ordem aberta ou parcial e devolve o que estava reservado: o saldo volta ao valor de antes. |
+| 19. Atualizar o preço da ação | Cada negócio grava o último preço da ação, que aparece em `GET /acoes`. |
+
+Também entraram `GET /usuarios/{id}/ordens`, a regra de autonegociação e, no README, um exemplo de resposta de `POST /ordens`. As tabelas não mudaram, então o `bolsa.db` da Etapa 3 continua valendo.
+
+Conferido pela API: o [exemplo completo](como-funciona-a-bolsa.md#7-exemplo-completo-uma-compra-encontrando-vendas) saiu com os mesmos números (a Ana paga R$ 119,40, recebe R$ 5,60 de volta, o Bruno recebe R$ 71,40, a Carla R$ 48,00 e o último preço fica em R$ 12,00), assim como a sobra que fica `parcial`, os cancelamentos, a autonegociação e as recusas 400, 404 e 422. Em 4.500 ordens e cancelamentos ao acaso, o total de dinheiro e de ações não mudou, as reservas bateram com as ordens abertas e o livro nunca ficou cruzado.
