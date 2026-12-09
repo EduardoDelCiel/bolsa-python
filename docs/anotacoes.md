@@ -4,7 +4,7 @@ Registro do que já foi feito, do que foi decidido e do que ainda falta decidir,
 
 Ao fechar uma etapa: atualizar a tabela de progresso do [README](../README.md#progresso), registrar a etapa no [histórico](#histórico) e passar para [decisões](#decisões) o que sair dos pontos em aberto.
 
-Próximo passo: **Etapa 7, Robôs** (robô aleatório, formador de mercado, seguidor de tendência e a simulação com ranking). Antes de começar, falta decidir o [ponto em aberto](#pontos-em-aberto) sobre um robô com estratégia própria.
+Próximo passo: **Etapa 8, Profissionalizar** (PostgreSQL com Docker, login com JWT e tratamento de concorrência). Antes de começar, falta decidir os [pontos em aberto](#pontos-em-aberto) sobre migrações e sobre o banco padrão.
 
 ## Organização
 
@@ -90,23 +90,30 @@ Da Etapa 6:
 - Os exemplos dos documentos viraram testes: o [exemplo completo](como-funciona-a-bolsa.md#7-exemplo-completo-uma-compra-encontrando-vendas), o livro de ofertas e o ranking do README e a mensagem de saldo insuficiente.
 - GitHub Actions: o `.github/workflows/testes.yml` roda o `pytest` a cada push e a cada pull request, no Linux e no Windows, com Python 3.12, 3.13 e 3.14 (6 combinações). Uma combinação que falha não interrompe as outras. Ele usa as actions oficiais `actions/checkout@v5` e `actions/setup-python@v6`, com cache do pip.
 
+Da Etapa 7:
+
+- Robô próprio: o caçador de pechinchas, que faz o contrário do seguidor de tendência. A ideia de uma estratégia própria vem do PDF.
+- Os robôs ficam em `bots/`, separados da API: `api.py` tem as chamadas à API, `robos.py` as quatro estratégias e `simulacao.py` a simulação. Eles não importam nada de `app/` e só falam com a API pela rede, como pede a separação em camadas.
+- Os robôs usam o `httpx2`, que já estava no `requirements.txt` por causa dos testes, no lugar do `httpx` citado no plano. O uso é o mesmo, e não entrou dependência nova.
+- A classe `Api` recebe o cliente HTTP pronto: na simulação, um `httpx2.Client` com o endereço do servidor; nos testes, o `TestClient`. Assim os testes dos robôs passam pela API de verdade sem subir o servidor.
+- Dentro dos robôs, os preços são em centavos, como no resto do projeto. A conversão usa `round(reais * 100)`, e não `int`, porque `0.29 * 100` dá 28.999999999999996.
+- Para um robô, ordem recusada (erro 400) é normal: o dinheiro ou as ações podem ter acabado. A `Api` devolve `None` e conta a recusa. Cancelar uma ordem que já foi executada também dá 400, e isso é ignorado.
+- Os números de cada estratégia ficam em constantes no começo da classe: o aleatório vai até 3% acima ou abaixo do último preço, com 1 a 10 ações; o formador usa 1% de margem e 20 ações por oferta; o seguidor e o caçador olham os últimos 10 negócios de cada ação, mandam 10 ações e aceitam até 2% de folga; o caçador só age a partir de 1% de distância da média.
+- Esses valores saíram de simulações com várias sementes. Com 2% de distância, o caçador quase não negociava, porque com o formador no livro o preço anda em passos de 0,5% a 1%. E olhando uma ação sorteada por rodada, em vez de todas, o seguidor e o caçador passavam boa parte da simulação parados, esperando a ação ter 10 negócios.
+- O formador só refaz as ofertas de uma ação quando alguém negocia com ele nela. Refazendo tudo a cada mudança de preço, a simulação fazia quase o dobro de chamadas.
+- Simulação: uma requisição por vez, como combinado para antes da tarefa 33. A ordem dos robôs é sorteada a cada rodada, e a `--semente` deixa a simulação repetível num banco novo. Padrão: 50 rodadas, com 6 aleatórios, 2 formadores, 2 seguidores e 2 caçadores, o que levou cerca de 20 segundos no Linux.
+- O ranking do fim conta só os robôs da simulação, com a colocação contada entre eles e o empate dividido como na API. O `GET /ranking` continua com todos os investidores.
+- No fim da simulação, ou no `Ctrl+C`, as ordens que os robôs deixaram no livro são canceladas, para não sobrar oferta de robô parado.
+- Cada robô é um investidor novo, com `eh_bot` ligado e o nome da estratégia mais um número ("Aleatório 1", "Formador de mercado 2"). Os nomes se repetem entre simulações, e quem diferencia é o `id`.
+
 ## Pontos em aberto
 
 Coisas que o plano não define e que precisam ser decididas na etapa indicada.
 
-- **Robô próprio (Etapa 7):** o PDF sugere "invente uma estratégia própria e veja se ela vence as outras", mas a planilha não tem tarefa para isso. Fazer um quarto robô na Etapa 7? Se sim, com qual estratégia?
+- **Migrações (Etapa 8):** o login precisa de campos novos em `usuarios` (nome de usuário e senha), mas o `create_all` não altera tabelas que já existem. Adotar o Alembic, que cria migrações para mudar as tabelas sem perder os dados, ou continuar apagando o `bolsa.db` quando um modelo muda?
+- **Banco padrão (Etapa 8):** com o `docker compose up`, a API passa a usar o PostgreSQL. Fora do Docker, o padrão continua sendo o SQLite, mais simples para rodar e para os testes, ou tudo passa para o PostgreSQL?
 
 ## Lembretes
-
-Etapa 7:
-
-- Para um robô, ordem recusada é normal: o saldo acabou, faltam ações ou a ordem casaria com outra dele. Ele trata o erro 400 e segue em frente.
-- O formador de mercado precisa cancelar as próprias ordens antigas antes de mandar as novas. Senão, quando o preço muda, a compra nova pode bater na venda antiga dele e ser recusada.
-- Até a Etapa 8, a simulação manda uma ordem por vez, sem robôs rodando em paralelo (ver concorrência, abaixo).
-- O ranking mostra todos os investidores do banco, inclusive os robôs de simulações antigas, porque cada robô cria um investidor novo (tarefa 27). Para o ranking final da simulação (tarefa 30), começar com um `bolsa.db` novo ou mostrar só os investidores criados naquela rodada.
-- Rotas que os robôs vão usar: o último preço vem de `GET /acoes`, o seguidor de tendência olha `GET /acoes/{codigo}/negocios?limite=` e o formador de mercado acompanha as próprias ordens em `GET /usuarios/{id}/ordens`.
-- O plano cita o `httpx` para os robôs. O `httpx2`, que já está no `requirements.txt` por causa dos testes, é a continuação dele e se usa do mesmo jeito (`import httpx2`), então não precisa instalar nada novo.
-- Se o robô receber o cliente HTTP como parâmetro, o teste do robô pode passar o `TestClient` no lugar dele, sem subir o servidor: o `TestClient` é um `httpx2.Client`.
 
 Etapa 8:
 
@@ -117,10 +124,19 @@ Etapa 8:
   - 20 investidores comprando ao mesmo tempo a mesma venda de 5 ações: o negócio saiu uma vez só, porque as restrições do banco barraram o resto, mas numa das tentativas uma compra voltou com erro 500.
 - Para o PostgreSQL, basta apontar a `DATABASE_URL` para o banco e instalar o driver (ex.: `psycopg`). Como o `create_all` não altera tabelas, mudar um modelo sem perder os dados vai exigir migração (ex.: Alembic).
 - Os testes usam sempre um SQLite temporário (`tests/conftest.py`). O teste de concorrência da tarefa 33 vai precisar do PostgreSQL, que o GitHub Actions consegue subir junto com os testes (`services:` no workflow).
+- Com o login, os robôs também vão precisar de senha e de token. Todas as chamadas deles estão em `bots/api.py`: o cadastro passa a criar a senha e pegar o token, e `enviar_ordem` deixa de mandar o `usuario_id`.
+- Depois da tarefa 33, dá para rodar os robôs em paralelo, o que também serve de teste de carga para a concorrência. Hoje a simulação faz uma requisição por vez.
+- Com o Docker, a simulação continua rodando de fora do contêiner, com o `--url` apontando para a API.
+
+Etapa 9:
+
+- Notícias aleatórias (tarefa 34): o critério da planilha é "uma notícia muda o comportamento dos robôs". Cada robô decide no próprio `jogar()`, em `bots/robos.py`, então é ali que ele passa a levar a notícia em conta.
+- Candles (tarefa 35) e preços em tempo real (tarefa 36): uma simulação padrão gera mais de 200 negócios, o que basta para os dois, e o `--pausa` dá tempo de acompanhar.
 
 Etapa 10:
 
 - Colocar no README o selo (badge) do GitHub Actions, que mostra se os testes estão passando. Ele mostra o resultado da `main`, então só faz sentido depois do merge da `dev`.
+- Para o GIF dos robôs negociando (tarefa 40), a simulação com `--pausa` dá tempo de gravar o livro mudando no navegador, ou o próprio terminal.
 
 ## Histórico
 
@@ -197,3 +213,16 @@ Conferido pela API: a ordem parcial aparece no livro só com o que falta, a orde
 Também entraram o `pytest.ini`, o GitHub Actions e, no README, a seção [Como rodar os testes](../README.md#como-rodar-os-testes). O pytest e o `httpx2` foram para o `requirements.txt`. As tabelas não mudaram, então o `bolsa.db` das etapas anteriores continua valendo.
 
 Conferido: os 57 testes passam com Python 3.12, 3.13 e 3.14, em cerca de 13 segundos. Para ver se os testes pegam erros de verdade, o motor foi estragado de cinco jeitos, um de cada vez: sem devolver a diferença ao comprador, pagando ao vendedor o limite do comprador, perdendo uma ação no cancelamento, invertendo a prioridade de tempo e deixando passar a autonegociação. Nos cinco casos, algum teste falhou.
+
+### Etapa 7: Robôs (09/12/2026)
+
+| Tarefa | Resultado |
+|---|---|
+| 27. Robô aleatório | `Aleatorio`, em `bots/robos.py`: cria o próprio investidor e manda ordens ao acaso pela API, com o `httpx2`. Com quatro robôs aleatórios sozinhos, os negócios começam nas primeiras rodadas e os preços mudam. |
+| 28. Robô formador de mercado | `FormadorDeMercado`: compra 1% abaixo e venda 1% acima do último preço, em todas as ações. Em 6 simulações completas, conferindo cada ação depois de cada rodada (2.400 conferências), nenhum livro ficou sem um dos lados. |
+| 29. Robô seguidor de tendência | `SeguidorDeTendencia`: com o preço subindo, compra; com o preço caindo, vende. Conferido com negócios montados de propósito, nos dois sentidos. |
+| 30. Simulação com ranking | `python -m bots.simulacao`, com as opções pelo `argparse`. Termina mostrando os preços, o ranking dos robôs, quem ganhou e o resultado médio de cada estratégia. |
+
+Também entraram o caçador de pechinchas (o robô próprio), os testes dos robôs em `tests/test_robos.py`, a seção [Robôs investidores](como-funciona-a-bolsa.md#9-robôs-investidores) e, no README, como rodar a simulação. A API e as tabelas não mudaram, então o `bolsa.db` das etapas anteriores continua valendo.
+
+Conferido: os 79 testes passam com Python 3.12, 3.13 e 3.14. Os robôs foram estragados de oito jeitos, um de cada vez: seguidor invertido, caçador invertido, formador que nunca refaz as ofertas, formador com a margem errada, aleatório que não cancela a ordem antiga, negócios lidos na ordem errada, simulação que não limpa o livro e ranking sem empate. Nos oito casos, algum teste falhou. Em 7 simulações com as opções padrão (sementes 1 a 6 e 42), o formador de mercado ganhou 6 e o seguidor de tendência, 1.

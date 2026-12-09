@@ -2,7 +2,7 @@
 
 Simulador de bolsa de valores com empresas inventadas, feito em Python.
 
-> Em desenvolvimento: Etapas 1 a 6 concluídas. A API já tem o motor de ordens, as consultas de mercado e testes automáticos, que rodam no GitHub a cada push. A próxima é a Etapa 7 (Robôs). Veja o [progresso](#progresso).
+> Em desenvolvimento: Etapas 1 a 7 concluídas. A API já tem o motor de ordens, as consultas de mercado, testes automáticos, que rodam no GitHub a cada push, e robôs que negociam entre si numa simulação com ranking. A próxima é a Etapa 8 (Profissionalizar). Veja o [progresso](#progresso).
 
 ## Sobre o projeto
 
@@ -208,10 +208,10 @@ Códigos de resposta:
 | Pydantic | Validação dos dados que chegam na API |
 | pytest | Testes automatizados |
 | GitHub Actions | Rodar os testes a cada push, no Linux e no Windows |
-| httpx | Robôs chamando a API como se fossem usuários |
+| httpx2 | Robôs chamando a API como se fossem usuários (o httpx2 é a continuação do httpx) |
 | Docker (opcional) | Subir a API e o banco com um único comando |
 
-As versões usadas estão no `requirements.txt`. httpx, PostgreSQL e Docker entram nas próximas etapas.
+As versões usadas estão no `requirements.txt`. PostgreSQL e Docker entram nas próximas etapas.
 
 ## Como preparar o ambiente
 
@@ -265,6 +265,88 @@ A API sobe em http://127.0.0.1:8000, e a documentação interativa, onde dá par
 - Para usar outro banco, defina a variável de ambiente `DATABASE_URL` (sem ela, o padrão é `sqlite:///./bolsa.db`).
 - Para ver um negócio sair pelo `/docs`: cadastre dois investidores em `POST /usuarios` e envie uma venda de um em `POST /ordens`. Ela aparece no livro, em `GET /acoes/{codigo}/livro`. Depois envie uma compra do outro pelo mesmo preço e confira as duas carteiras, o histórico em `GET /acoes/{codigo}/negocios` e o `GET /ranking`.
 
+## Como rodar os robôs
+
+Os robôs ficam na pasta `bots/` e são um programa separado da API: eles negociam pela rede, como qualquer outro cliente. Por isso, a API precisa estar rodando.
+
+Com a API no ar (veja a seção anterior), abra outro terminal, ative o ambiente e, na pasta do projeto:
+
+```bash
+python -m bots.simulacao
+```
+
+A simulação cria os robôs e joga 50 rodadas. Em cada uma, todos os robôs jogam uma vez, numa ordem sorteada. No fim, ela mostra como os preços mudaram, o ranking dos robôs e quem ganhou.
+
+| Robô | Estratégia |
+|---|---|
+| Aleatório | Compra ou vende ao acaso, até 3% acima ou abaixo do último preço. |
+| Formador de mercado | Deixa em todas as ações uma compra 1% abaixo e uma venda 1% acima do último preço, e ganha com a diferença (o spread). Quando alguém negocia com ele, refaz as duas ofertas em volta do novo preço. |
+| Seguidor de tendência | Olha os últimos 10 negócios de cada ação e escolhe a de tendência mais forte: se o preço vem subindo, compra; se vem caindo, vende. |
+| Caçador de pechinchas | Faz o contrário: escolhe a ação em que o último preço está mais longe da média dos últimos 10 negócios (pelo menos 1%). Se está abaixo, compra, apostando que o preço volta; se está acima, vende. |
+
+Exemplo de saída, num banco novo, com `--semente 42`:
+
+```
+Simulação com 12 robôs e 50 rodadas.
+Cada robô começa com patrimônio de R$ 28.193,00.
+
+Rodada 1 de 50: 38 ordens, 2 negócios
+Rodada 2 de 50: 12 ordens, 2 negócios
+...
+Rodada 50 de 50: 17 ordens, 7 negócios
+
+Preços, do começo ao fim:
+  PAOQ3    R$ 12,50 ->  R$ 12,24  (-2,08%)
+  CAFE4     R$ 8,30 ->   R$ 8,19  (-1,33%)
+  DRAG3    R$ 42,10 ->  R$ 41,65  (-1,07%)
+  MEME11    R$ 1,99 ->   R$ 2,07  (+4,02%)
+  ROBO3    R$ 26,75 ->  R$ 28,43  (+6,28%)
+  CAPI3    R$ 15,40 ->  R$ 15,56  (+1,04%)
+  FOGU3    R$ 64,90 ->  R$ 65,47  (+0,88%)
+  COFR4     R$ 9,99 ->  R$ 10,08  (+0,90%)
+
+Ranking dos robôs:
+   1. Formador de mercado 1    R$ 28.436,89   +R$ 243,89 (+0,87%)
+   2. Formador de mercado 2    R$ 28.399,98   +R$ 206,98 (+0,73%)
+   3. Seguidor de tendência 1  R$ 28.380,08   +R$ 187,08 (+0,66%)
+   4. Aleatório 4              R$ 28.376,77   +R$ 183,77 (+0,65%)
+   5. Aleatório 6              R$ 28.375,85   +R$ 182,85 (+0,65%)
+   6. Caçador de pechinchas 2  R$ 28.372,91   +R$ 179,91 (+0,64%)
+   7. Aleatório 5              R$ 28.369,42   +R$ 176,42 (+0,63%)
+   8. Aleatório 3              R$ 28.355,17   +R$ 162,17 (+0,58%)
+   9. Seguidor de tendência 2  R$ 28.350,07   +R$ 157,07 (+0,56%)
+  10. Caçador de pechinchas 1  R$ 28.341,25   +R$ 148,25 (+0,53%)
+  11. Aleatório 2              R$ 28.339,87   +R$ 146,87 (+0,52%)
+  12. Aleatório 1              R$ 28.329,74   +R$ 136,74 (+0,49%)
+
+Quem ganhou: Formador de mercado 1, com R$ 28.436,89 (+R$ 243,89).
+
+Resultado médio por estratégia:
+  formador de mercado     +R$ 225,44
+  seguidor de tendência   +R$ 172,08
+  aleatório               +R$ 164,80
+  caçador de pechinchas   +R$ 164,08
+
+Ao todo: 673 ordens aceitas, 0 recusadas e 229 negócios.
+```
+
+Opções, todas opcionais:
+
+| Opção | O que faz | Padrão |
+|---|---|---|
+| `--rodadas` | Quantas rodadas a simulação tem | 50 |
+| `--aleatorios`, `--formadores`, `--seguidores`, `--cacadores` | Quantos robôs de cada estratégia | 6, 2, 2 e 2 |
+| `--semente` | Número que fixa o sorteio: num banco novo, a mesma semente repete a mesma simulação | Um sorteio diferente a cada vez |
+| `--pausa` | Segundos de espera entre as rodadas, para acompanhar o livro e os negócios pelo `/docs` enquanto os robôs jogam | 0 |
+| `--url` | Endereço da API | `http://127.0.0.1:8000` |
+
+- Exemplo com opções: `python -m bots.simulacao --rodadas 100 --aleatorios 10 --semente 7`. A lista completa sai com `python -m bots.simulacao --help`.
+- Cada rodada aparece no terminal assim que termina. Para uma simulação mais curta, use `--rodadas 10`. Para parar no meio, `Ctrl+C`: ela mostra o resultado até ali.
+- Cada robô é um investidor novo, marcado como robô (`eh_bot`), com R$ 10.000 e 100 ações de cada empresa. As ordens dele vão para o mesmo livro das pessoas, então dá para negociar com os robôs pelo `/docs` durante uma simulação com `--pausa`.
+- O ranking do fim conta só os robôs daquela simulação. O `GET /ranking` mostra todo mundo, inclusive os robôs das simulações anteriores; para começar do zero, pare o servidor e apague o `bolsa.db`.
+- No fim, a simulação cancela as ordens que os robôs deixaram no livro.
+- Como cada estratégia usa as regras da bolsa, e quem costuma ganhar com isso, está explicado em [docs/como-funciona-a-bolsa.md](docs/como-funciona-a-bolsa.md#9-robôs-investidores).
+
 ## Como rodar os testes
 
 Com o ambiente ativo, na pasta do projeto:
@@ -273,13 +355,14 @@ Com o ambiente ativo, na pasta do projeto:
 pytest
 ```
 
-Em alguns segundos, o pytest roda todos os testes da pasta `tests/`:
+O pytest roda todos os testes da pasta `tests/`:
 
 | Arquivo | O que testa |
 |---|---|
 | `tests/test_motor.py` | O motor de ordens, chamado direto: reserva, casamento, prioridade, execução parcial, liquidação, cancelamento e autonegociação |
 | `tests/test_regra_de_ouro.py` | 500 ordens ao acaso, em três rodadas, sem criar nem destruir dinheiro ou ações |
 | `tests/test_api.py` | As rotas de ponta a ponta, com o `TestClient` do FastAPI |
+| `tests/test_robos.py` | Os robôs e a simulação, com o `TestClient` no lugar do servidor |
 
 - Os testes usam um banco temporário, criado do zero antes de cada teste e apagado no final. O `bolsa.db` não é tocado, então dá para rodar os testes com o servidor ligado.
 - `pytest -v` mostra o nome de cada teste, e `pytest tests/test_motor.py` roda só um arquivo.
@@ -297,8 +380,8 @@ O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o históric
 | 4. Motor de ordens | Envio de ordens, reserva, casamento com prioridade preço-tempo, execução parcial, liquidação, cancelamento e último preço | Concluída |
 | 5. Consultas de mercado | Livro de ofertas, histórico de negócios e ranking | Concluída |
 | 6. Testes | pytest, testes do motor, da regra de ouro e da API | Concluída |
-| 7. Robôs | Robôs com estratégias diferentes e simulação com ranking | Próxima |
-| 8. Profissionalizar | PostgreSQL com Docker, login com JWT e concorrência | A fazer |
+| 7. Robôs | Robôs com estratégias diferentes e simulação com ranking | Concluída |
+| 8. Profissionalizar | PostgreSQL com Docker, login com JWT e concorrência | Próxima |
 | 9. Extras (opcional) | Notícias aleatórias, candles, tempo real e tela simples | A fazer |
 | 10. Portfólio | README completo, deploy online e post no LinkedIn | A fazer |
 
@@ -318,6 +401,10 @@ bolsa-python/
 │   ├── motor.py                   # motor de ordens: reserva, casamento, liquidação e cancelamento
 │   ├── schemas.py                 # formato dos dados que entram e saem da API
 │   └── seed.py                    # cadastro das 8 empresas
+├── bots/
+│   ├── api.py                     # chamadas à API feitas pelos robôs
+│   ├── robos.py                   # os 4 robôs e suas estratégias
+│   └── simulacao.py               # simulação com ranking: python -m bots.simulacao
 ├── docs/
 │   ├── anotacoes.md               # decisões, pontos em aberto e histórico por etapa
 │   ├── como-funciona-a-bolsa.md   # regras da bolsa explicadas, com exemplos
@@ -326,7 +413,8 @@ bolsa-python/
 │   ├── conftest.py                # banco temporário e fixtures dos testes
 │   ├── test_api.py                # rotas, de ponta a ponta
 │   ├── test_motor.py              # motor de ordens
-│   └── test_regra_de_ouro.py      # centenas de ordens ao acaso
+│   ├── test_regra_de_ouro.py      # centenas de ordens ao acaso
+│   └── test_robos.py              # robôs e simulação
 ├── .gitignore
 ├── LICENSE
 ├── README.md

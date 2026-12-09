@@ -184,7 +184,30 @@ O **patrimônio** de um investidor é o dinheiro (livre e reservado) mais as aç
 
 Como o último preço vale para todo mundo, um negócio muda o patrimônio até de quem não negociou. No exemplo completo, a PAOQ3 foi de R$ 12,50 para R$ 12,00, e quem tinha 100 ações e ficou parado perdeu R$ 50,00 (de R$ 28.193 para R$ 28.143). A Ana pagou R$ 11,90 em 6 ações que agora valem R$ 12,00 e ficou R$ 0,60 acima disso, em 1º lugar; o Bruno, que vendeu essas 6 ações, ficou R$ 0,60 abaixo, em último.
 
-Isso também quer dizer que basta um negócio, mesmo de 1 ação, para mudar o preço que vale para todos. Um preço muito fora da realidade mexe no ranking até o próximo negócio. O simulador aceita isso, como num mercado de verdade com pouco movimento, e os robôs da Etapa 7 negociam perto do último preço.
+Isso também quer dizer que basta um negócio, mesmo de 1 ação, para mudar o preço que vale para todos. Um preço muito fora da realidade mexe no ranking até o próximo negócio. O simulador aceita isso, como num mercado de verdade com pouco movimento, e os robôs ([seção 9](#9-robôs-investidores)) negociam perto do último preço.
+
+## 9. Robôs investidores
+
+Os robôs são investidores como os outros: cada um começa com R$ 10.000 e 100 ações de cada empresa, segue as mesmas regras (ordem limitada, reserva, sem autonegociação) e aparece no ranking. A diferença é que eles decidem sozinhos, cada um com uma estratégia, em [bots/robos.py](../bots/robos.py). Como rodar a simulação está no [README](../README.md#como-rodar-os-robôs).
+
+- **Aleatório:** compra ou vende ao acaso de 1 a 10 ações, com preço até 3% acima ou abaixo do último. Às vezes a ordem casa na hora, às vezes fica no livro esperando. Antes de mandar uma ordem nova numa ação, ele cancela a que tinha nessa ação, para não negociar consigo mesmo.
+- **Formador de mercado:** deixa no livro, em todas as ações, uma compra 1% abaixo e uma venda 1% acima do último preço, de 20 ações cada. Assim o livro sempre tem ofertas dos dois lados. Quando alguém negocia com ele, ele refaz as duas ofertas daquela ação em volta do novo último preço.
+- **Seguidor de tendência:** olha os últimos 10 negócios de cada ação e compara a média dos 5 mais recentes com a dos 5 anteriores. Fica com a ação em que a diferença é maior: se o preço vem subindo, compra 10 ações; se vem caindo, vende 10.
+- **Caçador de pechinchas:** faz o contrário. Procura a ação em que o último preço está mais longe da média dos últimos 10 negócios, desde que a distância seja de pelo menos 1%. Se o preço está abaixo da média, compra, apostando que ele volta; se está acima, vende.
+
+O seguidor e o caçador querem o negócio na hora: aceitam pagar até 2% acima do último preço, ou vender até 2% abaixo, e o negócio sai pelo preço de quem estava esperando no livro. O que não sai fica no livro só até a vez seguinte do robô, quando ele cancela a ordem.
+
+### Quem ganha com o spread
+
+Com a PAOQ3 a R$ 12,50, o formador oferece compra a R$ 12,37 e venda a R$ 12,63. Se um robô aleatório compra dele a R$ 12,63, o último preço vai para R$ 12,63, e o formador refaz as ofertas: compra a R$ 12,50 e venda a R$ 12,76. Se depois outro robô vende para ele a R$ 12,50, o formador recomprou por R$ 12,50 a ação que tinha vendido por R$ 12,63. Ganhou R$ 0,13 por ação sem precisar adivinhar para onde o preço ia.
+
+Quem paga essa diferença é quem quer o negócio na hora, como o seguidor e o caçador. Para ganhar, eles precisam acertar a direção do preço por mais do que o spread. Por isso o formador costuma ficar em primeiro: em 7 simulações de teste, com as opções padrão e sementes de 1 a 6 e 42, ele ganhou 6.
+
+Todos os robôs começam com as mesmas ações, então uma alta ou uma queda geral dos preços mexe igual com todos. O que separa um robô do outro no ranking é o que cada um negociou.
+
+### Seguidor contra caçador
+
+Os dois olham os mesmos negócios e costumam discordar. Se a PAOQ3 negociou nove vezes a R$ 12,50 e a última a R$ 12,90, o seguidor vê o preço subindo e compra. Já o caçador vê o último preço 2,9% acima da média (R$ 12,54) e vende. Esse caso é um dos testes dos robôs, em [tests/test_robos.py](../tests/test_robos.py).
 
 ## Glossário
 
@@ -206,3 +229,4 @@ Isso também quer dizer que basta um negócio, mesmo de 1 ação, para mudar o p
 | Carteira | O dinheiro e as ações de um investidor. |
 | Patrimônio | Dinheiro + ações × último preço, contando também o que está reservado em ordens. É o que ordena o ranking. |
 | Formador de mercado | Quem deixa ofertas dos dois lados do livro e ganha com o spread. |
+| Robô | Investidor automático: um programa que negocia pela API seguindo uma estratégia. |
