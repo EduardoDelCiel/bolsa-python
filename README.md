@@ -2,7 +2,7 @@
 
 Simulador de bolsa de valores com empresas inventadas, feito em Python.
 
-> Em desenvolvimento: Etapas 1 a 5 concluídas. A API já tem o motor de ordens e as consultas de mercado: livro de ofertas, histórico de negócios e ranking. A próxima é a Etapa 6 (Testes). Veja o [progresso](#progresso).
+> Em desenvolvimento: Etapas 1 a 6 concluídas. A API já tem o motor de ordens, as consultas de mercado e testes automáticos, que rodam no GitHub a cada push. A próxima é a Etapa 7 (Robôs). Veja o [progresso](#progresso).
 
 ## Sobre o projeto
 
@@ -207,10 +207,11 @@ Códigos de resposta:
 | SQLite e PostgreSQL | Banco de dados: SQLite para começar, PostgreSQL na versão final |
 | Pydantic | Validação dos dados que chegam na API |
 | pytest | Testes automatizados |
+| GitHub Actions | Rodar os testes a cada push, no Linux e no Windows |
 | httpx | Robôs chamando a API como se fossem usuários |
 | Docker (opcional) | Subir a API e o banco com um único comando |
 
-As versões usadas estão no `requirements.txt`. pytest, httpx, PostgreSQL e Docker entram nas próximas etapas.
+As versões usadas estão no `requirements.txt`. httpx, PostgreSQL e Docker entram nas próximas etapas.
 
 ## Como preparar o ambiente
 
@@ -264,6 +265,26 @@ A API sobe em http://127.0.0.1:8000, e a documentação interativa, onde dá par
 - Para usar outro banco, defina a variável de ambiente `DATABASE_URL` (sem ela, o padrão é `sqlite:///./bolsa.db`).
 - Para ver um negócio sair pelo `/docs`: cadastre dois investidores em `POST /usuarios` e envie uma venda de um em `POST /ordens`. Ela aparece no livro, em `GET /acoes/{codigo}/livro`. Depois envie uma compra do outro pelo mesmo preço e confira as duas carteiras, o histórico em `GET /acoes/{codigo}/negocios` e o `GET /ranking`.
 
+## Como rodar os testes
+
+Com o ambiente ativo, na pasta do projeto:
+
+```bash
+pytest
+```
+
+Em alguns segundos, o pytest roda todos os testes da pasta `tests/`:
+
+| Arquivo | O que testa |
+|---|---|
+| `tests/test_motor.py` | O motor de ordens, chamado direto: reserva, casamento, prioridade, execução parcial, liquidação, cancelamento e autonegociação |
+| `tests/test_regra_de_ouro.py` | 500 ordens ao acaso, em três rodadas, sem criar nem destruir dinheiro ou ações |
+| `tests/test_api.py` | As rotas de ponta a ponta, com o `TestClient` do FastAPI |
+
+- Os testes usam um banco temporário, criado do zero antes de cada teste e apagado no final. O `bolsa.db` não é tocado, então dá para rodar os testes com o servidor ligado.
+- `pytest -v` mostra o nome de cada teste, e `pytest tests/test_motor.py` roda só um arquivo.
+- No GitHub, os testes rodam sozinhos a cada push, no Linux e no Windows, com Python 3.12, 3.13 e 3.14. O resultado aparece na aba Actions do repositório e ao lado de cada commit: um sinal verde quando tudo passa, ou um X vermelho quando algum teste falha.
+
 ## Progresso
 
 O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o histórico de cada etapa ficam em [docs/anotacoes.md](docs/anotacoes.md).
@@ -275,8 +296,8 @@ O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o históric
 | 3. Base da API | FastAPI, banco de dados, cadastro de empresas e investidores, carteira | Concluída |
 | 4. Motor de ordens | Envio de ordens, reserva, casamento com prioridade preço-tempo, execução parcial, liquidação, cancelamento e último preço | Concluída |
 | 5. Consultas de mercado | Livro de ofertas, histórico de negócios e ranking | Concluída |
-| 6. Testes | pytest, testes do motor, da regra de ouro e da API | Próxima |
-| 7. Robôs | Robôs com estratégias diferentes e simulação com ranking | A fazer |
+| 6. Testes | pytest, testes do motor, da regra de ouro e da API | Concluída |
+| 7. Robôs | Robôs com estratégias diferentes e simulação com ranking | Próxima |
 | 8. Profissionalizar | PostgreSQL com Docker, login com JWT e concorrência | A fazer |
 | 9. Extras (opcional) | Notícias aleatórias, candles, tempo real e tela simples | A fazer |
 | 10. Portfólio | README completo, deploy online e post no LinkedIn | A fazer |
@@ -285,6 +306,9 @@ O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o históric
 
 ```
 bolsa-python/
+├── .github/
+│   └── workflows/
+│       └── testes.yml             # roda o pytest no GitHub a cada push
 ├── app/
 │   ├── banco.py                   # conexão com o banco e criação das tabelas
 │   ├── carteira.py                # cadastro de investidor e cálculo do patrimônio
@@ -298,9 +322,15 @@ bolsa-python/
 │   ├── anotacoes.md               # decisões, pontos em aberto e histórico por etapa
 │   ├── como-funciona-a-bolsa.md   # regras da bolsa explicadas, com exemplos
 │   └── modelo-de-dados.md         # tabelas do banco, com diagrama
+├── tests/
+│   ├── conftest.py                # banco temporário e fixtures dos testes
+│   ├── test_api.py                # rotas, de ponta a ponta
+│   ├── test_motor.py              # motor de ordens
+│   └── test_regra_de_ouro.py      # centenas de ordens ao acaso
 ├── .gitignore
 ├── LICENSE
 ├── README.md
+├── pytest.ini                     # configuração do pytest
 └── requirements.txt               # dependências, com as versões
 ```
 

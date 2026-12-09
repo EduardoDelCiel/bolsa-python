@@ -4,7 +4,7 @@ Registro do que já foi feito, do que foi decidido e do que ainda falta decidir,
 
 Ao fechar uma etapa: atualizar a tabela de progresso do [README](../README.md#progresso), registrar a etapa no [histórico](#histórico) e passar para [decisões](#decisões) o que sair dos pontos em aberto.
 
-Próximo passo: **Etapa 6, Testes** (pytest, testes do motor, da regra de ouro e da API). Antes de começar, falta decidir o [ponto em aberto](#pontos-em-aberto) sobre o GitHub Actions.
+Próximo passo: **Etapa 7, Robôs** (robô aleatório, formador de mercado, seguidor de tendência e a simulação com ranking). Antes de começar, falta decidir o [ponto em aberto](#pontos-em-aberto) sobre um robô com estratégia própria.
 
 ## Organização
 
@@ -79,20 +79,24 @@ Da Etapa 5:
 - Ranking: pessoas e robôs na mesma lista, com o `eh_bot` mostrando quem é robô. Quem empata divide a colocação (1, 2, 2, 4...) e aparece na ordem de cadastro. O campo se chama `colocacao` para não confundir com posição, que no projeto é a quantidade de ações que o investidor tem de uma empresa.
 - O código da ação na URL aceita minúsculas, como no corpo de `POST /ordens`. Os dois usam o tipo `Codigo`, de `app/schemas.py`.
 
+Da Etapa 6:
+
+- Os testes usam o pytest, configurado no `pytest.ini`: ele procura os testes na pasta `tests/` e encontra o pacote `app` sem precisar instalar o projeto. Basta rodar `pytest` na pasta do projeto.
+- O pytest e o `httpx2` entram no mesmo `requirements.txt` da API, com a versão exata, para que um só `pip install -r requirements.txt` deixe tudo pronto. O `httpx2` é a continuação do `httpx`, mantida pela equipe do Pydantic, e é o pacote que o `TestClient` usa.
+- Banco dos testes: o `tests/conftest.py` aponta a `DATABASE_URL` para um arquivo SQLite numa pasta temporária antes de importar o app. Assim o `bolsa.db` nunca é tocado, e os testes rodam mesmo com o servidor ligado. Antes de cada teste, as tabelas são apagadas e recriadas com as 8 empresas, e no fim a pasta temporária é apagada. Uma conferência garante que só o banco temporário é apagado.
+- O banco dos testes é um arquivo, e não o SQLite em memória, porque o `TestClient` roda a API em outra thread, e cada thread enxergaria um banco em memória diferente.
+- O motor é testado direto, sem HTTP, com valores em centavos (`tests/test_motor.py`). A API é testada de ponta a ponta com o `TestClient`, com valores em reais, como faz quem usa a API (`tests/test_api.py`).
+- Regra de ouro: 500 ordens ao acaso entre 10 investidores, com preço até 10% acima ou abaixo do preço inicial e 20% de chance de cancelar uma ordem do livro depois de cada envio. O sorteio usa sementes fixas (1, 2 e 3, uma rodada para cada), então uma falha se repete sempre igual. Além dos totais, o teste confere as reservas e se o livro não ficou cruzado, e exige mais de 100 negócios, para garantir que as ordens realmente se encontraram.
+- Os exemplos dos documentos viraram testes: o [exemplo completo](como-funciona-a-bolsa.md#7-exemplo-completo-uma-compra-encontrando-vendas), o livro de ofertas e o ranking do README e a mensagem de saldo insuficiente.
+- GitHub Actions: o `.github/workflows/testes.yml` roda o `pytest` a cada push e a cada pull request, no Linux e no Windows, com Python 3.12, 3.13 e 3.14 (6 combinações). Uma combinação que falha não interrompe as outras. Ele usa as actions oficiais `actions/checkout@v5` e `actions/setup-python@v6`, com cache do pip.
+
 ## Pontos em aberto
 
 Coisas que o plano não define e que precisam ser decididas na etapa indicada.
 
-- **GitHub Actions (Etapa 6):** o PDF sugere rodar os testes automaticamente no GitHub a cada push, mas a planilha não tem tarefa para isso. Fazer junto com os testes, deixar para o portfólio (Etapa 10) ou não fazer?
+- **Robô próprio (Etapa 7):** o PDF sugere "invente uma estratégia própria e veja se ela vence as outras", mas a planilha não tem tarefa para isso. Fazer um quarto robô na Etapa 7? Se sim, com qual estratégia?
 
 ## Lembretes
-
-Etapa 6:
-
-- O cadastro de investidor é o único momento em que entra dinheiro e ação no sistema. O teste da regra de ouro mede os totais depois dos cadastros e confere que eles não mudam com as ordens e os negócios.
-- Os testes não devem usar o `bolsa.db`. Uma saída é apontar a `DATABASE_URL` para outro arquivo antes de importar o app.
-- Os casos conferidos nas Etapas 4 e 5 (ver o [histórico](#histórico)) podem virar os testes. O motor pode ser testado direto, sem HTTP: `motor.enviar_ordem(sessao, usuario_id, codigo, lado, quantidade, preco)`, com o preço em centavos.
-- O `TestClient` do FastAPI vem do Starlette, que na versão 1.10 pede o pacote `httpx2`. Com o `httpx` comum ele ainda funciona, mas avisa que esse uso está obsoleto.
 
 Etapa 7:
 
@@ -101,6 +105,8 @@ Etapa 7:
 - Até a Etapa 8, a simulação manda uma ordem por vez, sem robôs rodando em paralelo (ver concorrência, abaixo).
 - O ranking mostra todos os investidores do banco, inclusive os robôs de simulações antigas, porque cada robô cria um investidor novo (tarefa 27). Para o ranking final da simulação (tarefa 30), começar com um `bolsa.db` novo ou mostrar só os investidores criados naquela rodada.
 - Rotas que os robôs vão usar: o último preço vem de `GET /acoes`, o seguidor de tendência olha `GET /acoes/{codigo}/negocios?limite=` e o formador de mercado acompanha as próprias ordens em `GET /usuarios/{id}/ordens`.
+- O plano cita o `httpx` para os robôs. O `httpx2`, que já está no `requirements.txt` por causa dos testes, é a continuação dele e se usa do mesmo jeito (`import httpx2`), então não precisa instalar nada novo.
+- Se o robô receber o cliente HTTP como parâmetro, o teste do robô pode passar o `TestClient` no lugar dele, sem subir o servidor: o `TestClient` é um `httpx2.Client`.
 
 Etapa 8:
 
@@ -110,6 +116,11 @@ Etapa 8:
   - 40 compras simultâneas de 1 FOGU3 a R$ 500, de um investidor com R$ 10.000: as 40 foram aceitas (só cabiam 20). As ordens abertas somavam R$ 20.000, mas o `saldo_reservado` gravado ficou entre R$ 1.000 e R$ 1.500. Quando essas ordens fossem executadas, a reserva ficaria negativa e o banco recusaria o negócio.
   - 20 investidores comprando ao mesmo tempo a mesma venda de 5 ações: o negócio saiu uma vez só, porque as restrições do banco barraram o resto, mas numa das tentativas uma compra voltou com erro 500.
 - Para o PostgreSQL, basta apontar a `DATABASE_URL` para o banco e instalar o driver (ex.: `psycopg`). Como o `create_all` não altera tabelas, mudar um modelo sem perder os dados vai exigir migração (ex.: Alembic).
+- Os testes usam sempre um SQLite temporário (`tests/conftest.py`). O teste de concorrência da tarefa 33 vai precisar do PostgreSQL, que o GitHub Actions consegue subir junto com os testes (`services:` no workflow).
+
+Etapa 10:
+
+- Colocar no README o selo (badge) do GitHub Actions, que mostra se os testes estão passando. Ele mostra o resultado da `main`, então só faz sentido depois do merge da `dev`.
 
 ## Histórico
 
@@ -173,3 +184,16 @@ Conferido pela API: o [exemplo completo](como-funciona-a-bolsa.md#7-exemplo-comp
 Também entraram o `app/mercado.py`, a seção [Patrimônio e ranking](como-funciona-a-bolsa.md#8-patrimônio-e-ranking) e, no README, exemplos de resposta do livro e do ranking. As tabelas não mudaram, então o `bolsa.db` das etapas anteriores continua valendo.
 
 Conferido pela API: a ordem parcial aparece no livro só com o que falta, a ordem executada ou cancelada sai dele, o patrimônio do ranking bate com o da carteira de cada investidor e quem empata divide a colocação. Os testes das Etapas 3 e 4 continuaram passando.
+
+### Etapa 6: Testes (09/12/2026)
+
+| Tarefa | Resultado |
+|---|---|
+| 23. Configurar o pytest | `pytest` roda sem erros na pasta do projeto. Os testes usam um banco SQLite temporário, recriado antes de cada teste, e o `bolsa.db` não é tocado. |
+| 24. Testar o motor de ordens | 24 testes em `tests/test_motor.py`: casamento, prioridade de preço e de tempo, execução parcial, diferença devolvida, falta de saldo e de ações, cancelamento e autonegociação. |
+| 25. Teste da regra de ouro | `tests/test_regra_de_ouro.py` envia 500 ordens ao acaso, três vezes, com sementes diferentes, e confere que o total de dinheiro e de ações não mudou. |
+| 26. Testar a API | 30 testes em `tests/test_api.py`, com o `TestClient`: cadastro, carteira, ordens, cancelamento, livro de ofertas, histórico, ranking e os erros 400, 404 e 422. |
+
+Também entraram o `pytest.ini`, o GitHub Actions e, no README, a seção [Como rodar os testes](../README.md#como-rodar-os-testes). O pytest e o `httpx2` foram para o `requirements.txt`. As tabelas não mudaram, então o `bolsa.db` das etapas anteriores continua valendo.
+
+Conferido: os 57 testes passam com Python 3.12, 3.13 e 3.14, em cerca de 13 segundos. Para ver se os testes pegam erros de verdade, o motor foi estragado de cinco jeitos, um de cada vez: sem devolver a diferença ao comprador, pagando ao vendedor o limite do comprador, perdendo uma ação no cancelamento, invertendo a prioridade de tempo e deixando passar a autonegociação. Nos cinco casos, algum teste falhou.

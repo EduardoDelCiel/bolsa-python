@@ -135,7 +135,7 @@ Exemplo: a Ana tem uma venda de 5 PAOQ3 a R$ 12,00 no livro e, antes dela na fil
 
 ## 6. Regra de ouro
 
-O sistema **nunca cria nem destrói** dinheiro ou ações. Em cada negócio, o dinheiro sai do comprador e entra no vendedor, e as ações fazem o caminho contrário. A soma total de dinheiro e de ações tem que ser a mesma antes e depois de qualquer negócio. Essa regra vira um teste automatizado na Etapa 6.
+O sistema **nunca cria nem destrói** dinheiro ou ações. Em cada negócio, o dinheiro sai do comprador e entra no vendedor, e as ações fazem o caminho contrário. A soma total de dinheiro e de ações tem que ser a mesma antes e depois de qualquer negócio. Um teste automatizado confere essa regra com centenas de ordens ao acaso ([tests/test_regra_de_ouro.py](../tests/test_regra_de_ouro.py)).
 
 ## 7. Exemplo completo: uma compra encontrando vendas
 
@@ -169,6 +169,8 @@ Conferindo a regra de ouro:
 | **Soma** | **R$ 0,00** | **0** |
 
 Depois do negócio, a melhor compra é R$ 11,50 (Fábio) e a melhor venda é R$ 12,00 (Davi): o spread passa a ser R$ 0,50.
+
+Esses números também são conferidos por um teste automatizado, o `test_exemplo_completo_da_documentacao`, em [tests/test_motor.py](../tests/test_motor.py).
 
 ### E se sobrar quantidade?
 

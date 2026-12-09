@@ -1,0 +1,30 @@
+# Roda o pytest a cada push e a cada pull request, no Linux e no Windows,
+# com as versões do Python que o projeto aceita.
+name: Testes
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: Python ${{ matrix.python-version }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Instalar as dependências
+        run: pip install -r requirements.txt
+      - name: Rodar os testes
+        run: pytest
