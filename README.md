@@ -1,53 +1,36 @@
 # Bolsa Fictícia
 
-Simulador de bolsa de valores com empresas inventadas, feito em Python.
+Simulador de bolsa de valores com empresas inventadas, feito em Python com FastAPI.
 
-> Em desenvolvimento: Etapas 1 a 7 concluídas. A API já tem o motor de ordens, as consultas de mercado, testes automáticos, que rodam no GitHub a cada push, e robôs que negociam entre si numa simulação com ranking. A próxima é a Etapa 8 (Profissionalizar). Veja o [progresso](#progresso).
+Pessoas e robôs começam com dinheiro fictício e mandam ordens de compra e venda. O sistema casa as ordens como uma bolsa de verdade: o preço sobe e desce conforme a oferta e a procura, e um ranking mostra quem está ganhando.
 
-## Sobre o projeto
+Fiz este projeto para praticar back-end: API REST, banco de dados, regras de negócio, transações e testes automatizados.
 
-Pessoas e robôs recebem dinheiro fictício e enviam ordens de compra e venda de ações de empresas inventadas. O sistema casa essas ordens como uma bolsa de verdade: os preços sobem e descem conforme a oferta e a procura, e um ranking mostra quem está ganhando.
+> Em desenvolvimento. As Etapas 1 a 7 do [plano](#progresso) estão prontas, e a próxima é a Etapa 8 (PostgreSQL, Docker e login).
 
-O foco do projeto é o **back-end**: API REST, modelagem de banco de dados, regras de negócio, transações e testes automatizados.
-
-## Funcionalidades planejadas
-
-Versão mínima (MVP):
+## O que já funciona
 
 - Cadastro de investidores, que começam com R$ 10.000 e 100 ações de cada empresa
-- Lista de empresas fictícias com o último preço negociado
-- Envio de ordens de compra e venda com preço limite
-- Motor que casa as ordens automaticamente
-- Cancelamento de ordens abertas
-- Carteira do investidor: dinheiro, ações e patrimônio total
-- Livro de ofertas: quem quer comprar e vender, e por quanto
-- Histórico de negócios fechados e ranking dos investidores
+- Ordens de compra e venda com preço limite, casadas na hora por prioridade de preço e de chegada
+- Execução parcial, cancelamento e reserva do dinheiro ou das ações enquanto a ordem espera
+- Carteira, livro de ofertas, histórico de negócios e ranking
+- Robôs com quatro estratégias, negociando entre si numa simulação
+- Testes automáticos, que rodam no GitHub a cada push
 
-Depois do MVP:
-
-- Robôs investidores com estratégias diferentes competindo entre si
-- Login com JWT, para cada um só mexer na própria carteira
-- PostgreSQL e Docker, para rodar tudo com um comando
-- Preços em tempo real (WebSocket) e gráfico de candles
-- Notícias aleatórias que mexem nos preços
-- Uma tela simples para jogar pelo navegador (opcional)
-- Deploy online
+Ainda falta: login com JWT, PostgreSQL com Docker, preços em tempo real, gráfico de candles, notícias que mexem nos preços e deploy.
 
 ## Como a bolsa funciona
 
-| Regra | Resumo |
-|---|---|
-| Ordem limitada | Quem compra diz o preço máximo que aceita pagar; quem vende, o mínimo que aceita receber. |
-| Casamento | Um negócio acontece quando o preço de compra é maior ou igual ao de venda. |
-| Prioridade preço-tempo | O melhor preço é atendido primeiro; no empate, quem chegou antes. |
-| Preço do negócio | Vale o preço da ordem que já estava esperando no livro. |
-| Execução parcial | Uma ordem pode ser atendida aos poucos, por várias outras. |
-| Reserva | O dinheiro ou as ações da ordem ficam travados até ela ser executada ou cancelada. |
-| Sem autonegociação | Ninguém fecha negócio consigo mesmo: a ordem que casaria com outra do mesmo investidor é recusada. |
+- Toda ordem é limitada: quem compra diz o máximo que paga, e quem vende, o mínimo que aceita.
+- Sai negócio quando o preço da compra é maior ou igual ao da venda. Vale o preço de quem já estava esperando no livro.
+- O melhor preço é atendido primeiro e, no empate, quem chegou antes.
+- Uma ordem pode ser atendida aos poucos, por várias outras.
+- Enquanto a ordem espera, o dinheiro ou as ações dela ficam reservados.
+- Ninguém negocia consigo mesmo: a ordem que casaria com outra do mesmo investidor é recusada.
 
-**Regra de ouro:** o sistema nunca cria nem destrói dinheiro ou ações. A soma total antes e depois de qualquer negócio tem que ser a mesma.
+E a regra principal: o sistema nunca cria nem destrói dinheiro ou ações. Tem um teste só para isso.
 
-Explicação completa, com livro de ofertas, spread e um exemplo passo a passo, em [docs/como-funciona-a-bolsa.md](docs/como-funciona-a-bolsa.md).
+Expliquei tudo com exemplos em [docs/como-funciona-a-bolsa.md](docs/como-funciona-a-bolsa.md).
 
 ## Empresas da bolsa
 
@@ -62,54 +45,37 @@ Explicação completa, com livro de ofertas, spread e um exemplo passo a passo, 
 | FOGU3 | Foguete de Garagem S.A. | R$ 64,90 |
 | COFR4 | Banco Cofrinho S.A. | R$ 9,99 |
 
-Os códigos seguem o padrão da B3: quatro letras e um número no final que indica o tipo do papel (3 = ordinária, 4 = preferencial, 11 = unit). Até sair o primeiro negócio, o último preço de cada ação é o preço inicial.
+Os códigos seguem o padrão da B3: quatro letras e um número que indica o tipo da ação (3 = ordinária, 4 = preferencial, 11 = unit).
 
 ## Modelo de dados
 
-| Tabela | O que guarda |
-|---|---|
-| `usuarios` | Os investidores (pessoas e robôs), com o dinheiro livre e o reservado |
-| `acoes` | As empresas da bolsa e o último preço de cada uma |
-| `posicoes` | Quantas ações de cada empresa cada investidor tem, livres e reservadas |
-| `ordens` | As ordens de compra e venda, com preço limite, quantidade que falta e status |
-| `negocios` | Cada negócio fechado: preço, quantidade e as duas ordens que casaram |
-
-No banco, o dinheiro fica em centavos, como número inteiro (R$ 12,50 = 1250), para evitar erro de arredondamento. O diagrama e os detalhes de cada campo estão em [docs/modelo-de-dados.md](docs/modelo-de-dados.md).
+São cinco tabelas: `usuarios`, `acoes`, `posicoes` (quantas ações cada um tem), `ordens` e `negocios`. O dinheiro fica em centavos, como número inteiro (R$ 12,50 = 1250), para não ter erro de arredondamento. O diagrama e os campos estão em [docs/modelo-de-dados.md](docs/modelo-de-dados.md).
 
 ## Rotas da API
 
-| Método | Rota | O que faz | Etapa |
-|---|---|---|---|
-| GET | `/` | Mensagem de boas-vindas, para ver que a API está no ar | 3 |
-| POST | `/usuarios` | Cria um investidor com saldo e ações iniciais | 3 |
-| GET | `/usuarios/{id}` | Mostra a carteira: dinheiro, ações e patrimônio | 3 |
-| GET | `/acoes` | Lista as empresas e os últimos preços | 3 |
-| POST | `/ordens` | Envia uma ordem de compra ou venda, que já tenta casar com o livro | 4 |
-| DELETE | `/ordens/{id}` | Cancela uma ordem aberta e libera o que estava reservado | 4 |
-| GET | `/usuarios/{id}/ordens` | Lista as ordens do investidor que ainda estão no livro | 4 |
-| GET | `/acoes/{codigo}/livro` | Livro de ofertas, com as quantidades somadas por preço | 5 |
-| GET | `/acoes/{codigo}/negocios` | Últimos negócios da ação, do mais recente ao mais antigo (20, ou quantos o `?limite=` pedir, até 100) | 5 |
-| GET | `/ranking` | Investidores, pessoas e robôs, ordenados por patrimônio | 5 |
+| Método | Rota | O que faz |
+|---|---|---|
+| GET | `/acoes` | Lista as empresas com o último preço |
+| POST | `/usuarios` | Cadastra um investidor |
+| GET | `/usuarios/{id}` | Carteira: dinheiro, ações e patrimônio |
+| GET | `/usuarios/{id}/ordens` | Ordens do investidor que ainda estão no livro |
+| POST | `/ordens` | Envia uma ordem de compra ou venda |
+| DELETE | `/ordens/{id}` | Cancela uma ordem e libera o que estava reservado |
+| GET | `/acoes/{codigo}/livro` | Livro de ofertas, somado por preço |
+| GET | `/acoes/{codigo}/negocios` | Últimos negócios da ação (20, ou até 100 com `?limite=`) |
+| GET | `/ranking` | Investidores do maior para o menor patrimônio |
 
-A coluna Etapa indica em qual etapa do [plano](#progresso) cada rota foi feita, e todas já funcionam. Na API, os valores em dinheiro são em reais, e a conversão para centavos é feita internamente. Nas respostas, eles vêm como número (R$ 12,50 aparece como `12.5`); nas ordens, o preço aceita até duas casas decimais (`12.50`).
+Na API, o dinheiro é em reais. Nas respostas ele vem como número (R$ 12,50 aparece como `12.5`), e o preço das ordens aceita até duas casas decimais. Os horários são UTC.
 
-Exemplos do corpo das requisições:
-
-`POST /usuarios`
-
-```json
-{ "nome": "Ana", "eh_bot": false }
-```
-
-`POST /ordens`
+Para enviar uma ordem:
 
 ```json
 { "usuario_id": 1, "codigo": "PAOQ3", "lado": "compra", "quantidade": 10, "preco": 12.50 }
 ```
 
-Em `lado` vai `"compra"` ou `"venda"`, e `preco` é o preço limite. Como o login só entra na Etapa 8, até lá a ordem informa o dono pelo `usuario_id`; depois disso, o dono passa a vir do token JWT.
+`lado` é `"compra"` ou `"venda"`, e `preco` é o preço limite. Enquanto não tem login (Etapa 8), a ordem diz quem é o dono pelo `usuario_id`.
 
-Exemplo de resposta de `POST /usuarios` e `GET /usuarios/{id}`, a carteira de quem acabou de se cadastrar:
+Carteira de quem acabou de se cadastrar (`POST /usuarios` com `{ "nome": "Ana" }`, ou `GET /usuarios/1`). A lista `acoes` traz as 8 empresas; aqui aparecem só duas:
 
 ```json
 {
@@ -127,9 +93,7 @@ Exemplo de resposta de `POST /usuarios` e `GET /usuarios/{id}`, a carteira de qu
 }
 ```
 
-A lista `acoes` vem com as 8 empresas (aqui aparecem só duas). O `valor` de cada uma é a quantidade (livre e reservada) vezes o último preço, e o `patrimonio` soma o dinheiro (livre e reservado) com o `valor_em_acoes`.
-
-Exemplo de resposta de `POST /ordens`, com a compra da Ana do [exemplo completo](docs/como-funciona-a-bolsa.md#7-exemplo-completo-uma-compra-encontrando-vendas). Ela foi atendida na hora por duas vendas, a do Bruno (ordem 2) e a da Carla (ordem 1), e já sai `executada`:
+Resposta de `POST /ordens` numa compra que foi atendida na hora por duas vendas. É o [exemplo completo](docs/como-funciona-a-bolsa.md#7-exemplo-completo-uma-compra-encontrando-vendas) do documento das regras:
 
 ```json
 {
@@ -141,17 +105,17 @@ Exemplo de resposta de `POST /ordens`, com a compra da Ana do [exemplo completo]
   "quantidade": 10,
   "quantidade_restante": 0,
   "status": "executada",
-  "criada_em": "2026-12-09T11:38:39",
+  "criada_em": "2026-12-09T11:38:39Z",
   "negocios": [
-    { "id": 1, "ordem_compra_id": 7, "ordem_venda_id": 2, "preco": 11.9, "quantidade": 6, "executado_em": "2026-12-09T11:38:39" },
-    { "id": 2, "ordem_compra_id": 7, "ordem_venda_id": 1, "preco": 12.0, "quantidade": 4, "executado_em": "2026-12-09T11:38:39" }
+    { "id": 1, "ordem_compra_id": 7, "ordem_venda_id": 2, "preco": 11.9, "quantidade": 6, "executado_em": "2026-12-09T11:38:39Z" },
+    { "id": 2, "ordem_compra_id": 7, "ordem_venda_id": 1, "preco": 12.0, "quantidade": 4, "executado_em": "2026-12-09T11:38:39Z" }
   ]
 }
 ```
 
-Quando não há contraparte, a ordem fica no livro como `aberta` e `negocios` vem vazio; se só uma parte casou, ela fica como `parcial`. `DELETE /ordens/{id}` e `GET /usuarios/{id}/ordens` devolvem as ordens no mesmo formato, sem a lista de negócios. Os horários estão em UTC.
+Se não tem com quem casar, a ordem fica no livro como `aberta`, com `negocios` vazio; se casou só uma parte, fica `parcial`.
 
-Exemplo de resposta de `GET /acoes/PAOQ3/livro`, com o livro do mesmo exemplo antes da compra da Ana. Em cima de cada lado fica quem tem prioridade; `quantidade` é a soma do que falta negociar nas ordens daquele preço, e `ordens` diz quantas são:
+Livro de ofertas do mesmo exemplo, antes da compra (`GET /acoes/PAOQ3/livro`). Em cima de cada lado fica quem tem prioridade, e `ordens` diz quantas ordens estão naquele preço:
 
 ```json
 {
@@ -169,67 +133,41 @@ Exemplo de resposta de `GET /acoes/PAOQ3/livro`, com o livro do mesmo exemplo an
 }
 ```
 
-`GET /acoes/{codigo}/negocios` devolve os negócios no mesmo formato da lista `negocios` de `POST /ordens`.
-
-Exemplo de resposta de `GET /ranking`, logo depois da compra da Ana. A PAOQ3 foi de R$ 12,50 para R$ 12,00, e quem não negociou ficou com R$ 28.143. A Ana pagou R$ 11,90 em 6 ações que agora valem R$ 12,00 e ficou R$ 0,60 à frente; o Bruno, que vendeu essas ações, ficou R$ 0,60 atrás. Quem empata divide a colocação:
-
-```json
-[
-  { "colocacao": 1, "id": 1, "nome": "Ana", "eh_bot": false, "patrimonio": 28143.6 },
-  { "colocacao": 2, "id": 3, "nome": "Carla", "eh_bot": false, "patrimonio": 28143.0 },
-  { "colocacao": 2, "id": 4, "nome": "Davi", "eh_bot": false, "patrimonio": 28143.0 },
-  { "colocacao": 2, "id": 5, "nome": "Eva", "eh_bot": false, "patrimonio": 28143.0 },
-  { "colocacao": 2, "id": 6, "nome": "Fábio", "eh_bot": false, "patrimonio": 28143.0 },
-  { "colocacao": 2, "id": 7, "nome": "Gabi", "eh_bot": false, "patrimonio": 28143.0 },
-  { "colocacao": 7, "id": 2, "nome": "Bruno", "eh_bot": false, "patrimonio": 28142.4 }
-]
-```
-
-Códigos de resposta:
+Códigos de erro:
 
 | Código | Quando |
 |---|---|
-| 200 OK | Consulta ou cancelamento feito com sucesso |
-| 201 Created | Investidor cadastrado ou ordem enviada |
-| 400 Bad Request | A operação esbarra numa regra de negócio: saldo ou ações insuficientes, ordem que casaria com outra do mesmo investidor ou ordem que já foi executada ou cancelada |
-| 401 Unauthorized | Rota protegida chamada sem token (a partir da Etapa 8, com o login) |
-| 404 Not Found | Recurso não encontrado (investidor, ação ou ordem) |
-| 422 Unprocessable Entity | Dados em formato inválido, como quantidade 0, preço com três casas decimais ou `limite` acima de 100 (o FastAPI responde sozinho) |
+| 400 | Regra de negócio: saldo ou ações insuficientes, ordem que casaria com outra do mesmo investidor, ou cancelar uma ordem que já terminou |
+| 404 | Investidor, ação ou ordem que não existe |
+| 422 | Dado em formato inválido, como quantidade 0 ou preço com três casas decimais |
 
 ## Tecnologias
 
-| Tecnologia | Para que serve |
-|---|---|
-| Python 3.12+ | Linguagem do projeto |
-| FastAPI | API REST, com documentação interativa em `/docs` |
-| Uvicorn | Servidor que roda a API |
-| SQLAlchemy | Acesso ao banco de dados com classes Python (ORM) |
-| SQLite e PostgreSQL | Banco de dados: SQLite para começar, PostgreSQL na versão final |
-| Pydantic | Validação dos dados que chegam na API |
-| pytest | Testes automatizados |
-| GitHub Actions | Rodar os testes a cada push, no Linux e no Windows |
-| httpx2 | Robôs chamando a API como se fossem usuários (o httpx2 é a continuação do httpx) |
-| Docker (opcional) | Subir a API e o banco com um único comando |
+- Python 3.12 ou mais novo
+- FastAPI e Uvicorn, com a documentação interativa em `/docs`
+- SQLAlchemy com SQLite (o PostgreSQL entra na Etapa 8)
+- Pydantic para validar o que chega na API
+- pytest e GitHub Actions para os testes
+- httpx2 (a continuação do httpx) para os robôs chamarem a API
 
-As versões usadas estão no `requirements.txt`. PostgreSQL e Docker entram nas próximas etapas.
+As versões estão no `requirements.txt`.
 
 ## Como preparar o ambiente
 
-Pré-requisitos: [Python 3.12+](https://www.python.org/downloads/), [Git](https://git-scm.com/) e [VS Code](https://code.visualstudio.com/) com a extensão Python.
+Precisa de [Python 3.12+](https://www.python.org/downloads/) e [Git](https://git-scm.com/). Eu uso o [VS Code](https://code.visualstudio.com/) com a extensão Python.
 
 ```bash
 git clone https://github.com/EduardoDelCiel/bolsa-python.git
 cd bolsa-python
 ```
 
-Depois, crie e ative o ambiente virtual na pasta `.venv` e instale as dependências.
+Depois, crie e ative o ambiente virtual e instale as dependências.
 
 **Windows (PowerShell)**
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-python --version
 pip install -r requirements.txt
 ```
 
@@ -238,51 +176,42 @@ pip install -r requirements.txt
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python --version
 pip install -r requirements.txt
 ```
 
-Com o ambiente ativo, `python --version` deve mostrar 3.12 ou mais novo. No VS Code, escolha o interpretador da `.venv` com `Ctrl+Shift+P` (no macOS, `Cmd+Shift+P`) → *Python: Select Interpreter*.
-
-- No Windows, se o comando `python` não for encontrado, use `py` no lugar (ex.: `py -m venv .venv`).
+- No Windows, se o `python` não for encontrado, use `py` (ex.: `py -m venv .venv`).
 - Se o PowerShell bloquear a ativação, rode uma vez `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`.
-- A pasta `.venv` já está no `.gitignore` e não vai para o repositório.
-- Em cada terminal novo, ative o ambiente antes de rodar a API. Sem isso, o comando `uvicorn` não é encontrado.
+- Em todo terminal novo, ative o ambiente antes de rodar a API, senão o `uvicorn` não é encontrado.
 
 ## Como rodar a API
-
-Com o ambiente ativo, na pasta do projeto:
 
 ```bash
 uvicorn app.main:app --reload
 ```
 
-A API sobe em http://127.0.0.1:8000, e a documentação interativa, onde dá para testar todas as rotas, fica em http://127.0.0.1:8000/docs. Com o `--reload`, o servidor reinicia sozinho a cada arquivo salvo. Para parar, `Ctrl+C`.
+A API sobe em http://127.0.0.1:8000, e em http://127.0.0.1:8000/docs dá para testar todas as rotas pelo navegador. Com o `--reload`, o servidor reinicia sozinho quando um arquivo muda.
 
-- Na primeira vez, o servidor cria o banco `bolsa.db` na pasta do projeto, com as 5 tabelas e as 8 empresas. O arquivo fica fora do Git.
-- Para começar do zero, pare o servidor e apague o `bolsa.db`. Também é preciso apagar quando um modelo muda, porque as tabelas que já existem não são alteradas.
-- O cadastro das empresas também roda sem subir a API, com `python -m app.seed`. Ele só insere as empresas que ainda não estão no banco.
-- Para usar outro banco, defina a variável de ambiente `DATABASE_URL` (sem ela, o padrão é `sqlite:///./bolsa.db`).
-- Para ver um negócio sair pelo `/docs`: cadastre dois investidores em `POST /usuarios` e envie uma venda de um em `POST /ordens`. Ela aparece no livro, em `GET /acoes/{codigo}/livro`. Depois envie uma compra do outro pelo mesmo preço e confira as duas carteiras, o histórico em `GET /acoes/{codigo}/negocios` e o `GET /ranking`.
+- Na primeira vez, o servidor cria o banco `bolsa.db` com as tabelas e as 8 empresas.
+- Para começar do zero, pare o servidor e apague o `bolsa.db`. Ainda não tem migração, então isso também é preciso quando uma tabela muda.
+- Para usar outro banco, defina a variável `DATABASE_URL`.
+- Para ver um negócio acontecer pelo `/docs`: cadastre dois investidores, mande uma venda de um e uma compra do outro pelo mesmo preço, e veja as carteiras, o livro e o ranking.
 
 ## Como rodar os robôs
 
-Os robôs ficam na pasta `bots/` e são um programa separado da API: eles negociam pela rede, como qualquer outro cliente. Por isso, a API precisa estar rodando.
-
-Com a API no ar (veja a seção anterior), abra outro terminal, ative o ambiente e, na pasta do projeto:
+Os robôs ficam em `bots/` e negociam pela API, como qualquer outro cliente. Com a API rodando, abra outro terminal, ative o ambiente e rode:
 
 ```bash
 python -m bots.simulacao
 ```
 
-A simulação cria os robôs e joga 50 rodadas. Em cada uma, todos os robôs jogam uma vez, numa ordem sorteada. No fim, ela mostra como os preços mudaram, o ranking dos robôs e quem ganhou.
+A simulação cria 12 robôs e joga 50 rodadas. Em cada rodada, cada robô joga uma vez, numa ordem sorteada. No fim, ela mostra como os preços mudaram e o ranking.
 
 | Robô | Estratégia |
 |---|---|
-| Aleatório | Compra ou vende ao acaso, até 3% acima ou abaixo do último preço. |
-| Formador de mercado | Deixa em todas as ações uma compra 1% abaixo e uma venda 1% acima do último preço, e ganha com a diferença (o spread). Quando alguém negocia com ele, refaz as duas ofertas em volta do novo preço. |
-| Seguidor de tendência | Olha os últimos 10 negócios de cada ação e escolhe a de tendência mais forte: se o preço vem subindo, compra; se vem caindo, vende. |
-| Caçador de pechinchas | Faz o contrário: escolhe a ação em que o último preço está mais longe da média dos últimos 10 negócios (pelo menos 1%). Se está abaixo, compra, apostando que o preço volta; se está acima, vende. |
+| Aleatório | Compra ou vende ao acaso, até 3% acima ou abaixo do último preço |
+| Formador de mercado | Deixa uma compra 1% abaixo e uma venda 1% acima do último preço em todas as ações, e ganha com a diferença |
+| Seguidor de tendência | Compra a ação que vem subindo e vende a que vem caindo, olhando os últimos 10 negócios |
+| Caçador de pechinchas | O contrário: compra a ação que caiu bem abaixo da média dos últimos negócios e vende a que subiu bem acima |
 
 Exemplo de saída, num banco novo, com `--semente 42`:
 
@@ -330,47 +259,34 @@ Resultado médio por estratégia:
 Ao todo: 673 ordens aceitas, 0 recusadas e 229 negócios.
 ```
 
-Opções, todas opcionais:
+Algumas opções (a lista completa sai com `python -m bots.simulacao --help`):
 
-| Opção | O que faz | Padrão |
-|---|---|---|
-| `--rodadas` | Quantas rodadas a simulação tem | 50 |
-| `--aleatorios`, `--formadores`, `--seguidores`, `--cacadores` | Quantos robôs de cada estratégia | 6, 2, 2 e 2 |
-| `--semente` | Número que fixa o sorteio: num banco novo, a mesma semente repete a mesma simulação | Um sorteio diferente a cada vez |
-| `--pausa` | Segundos de espera entre as rodadas, para acompanhar o livro e os negócios pelo `/docs` enquanto os robôs jogam | 0 |
-| `--url` | Endereço da API | `http://127.0.0.1:8000` |
+- `--rodadas 100`: quantas rodadas (padrão: 50)
+- `--aleatorios 10`, `--formadores`, `--seguidores`, `--cacadores`: quantos robôs de cada tipo (padrão: 6, 2, 2 e 2)
+- `--semente 7`: repete a mesma simulação num banco novo
+- `--pausa 1`: espera entre as rodadas, para acompanhar o livro pelo `/docs`
+- `--url`: endereço da API, se não for o padrão
 
-- Exemplo com opções: `python -m bots.simulacao --rodadas 100 --aleatorios 10 --semente 7`. A lista completa sai com `python -m bots.simulacao --help`.
-- Cada rodada aparece no terminal assim que termina. Para uma simulação mais curta, use `--rodadas 10`. Para parar no meio, `Ctrl+C`: ela mostra o resultado até ali.
-- Cada robô é um investidor novo, marcado como robô (`eh_bot`), com R$ 10.000 e 100 ações de cada empresa. As ordens dele vão para o mesmo livro das pessoas, então dá para negociar com os robôs pelo `/docs` durante uma simulação com `--pausa`.
-- O ranking do fim conta só os robôs daquela simulação. O `GET /ranking` mostra todo mundo, inclusive os robôs das simulações anteriores; para começar do zero, pare o servidor e apague o `bolsa.db`.
-- No fim, a simulação cancela as ordens que os robôs deixaram no livro.
-- Como cada estratégia usa as regras da bolsa, e quem costuma ganhar com isso, está explicado em [docs/como-funciona-a-bolsa.md](docs/como-funciona-a-bolsa.md#9-robôs-investidores).
+`Ctrl+C` para a simulação no meio e mostra o resultado até ali. O ranking do fim conta só os robôs daquela simulação; os de simulações anteriores continuam no `GET /ranking` até o `bolsa.db` ser apagado.
 
 ## Como rodar os testes
-
-Com o ambiente ativo, na pasta do projeto:
 
 ```bash
 pytest
 ```
 
-O pytest roda todos os testes da pasta `tests/`:
-
 | Arquivo | O que testa |
 |---|---|
-| `tests/test_motor.py` | O motor de ordens, chamado direto: reserva, casamento, prioridade, execução parcial, liquidação, cancelamento e autonegociação |
-| `tests/test_regra_de_ouro.py` | 500 ordens ao acaso, em três rodadas, sem criar nem destruir dinheiro ou ações |
-| `tests/test_api.py` | As rotas de ponta a ponta, com o `TestClient` do FastAPI |
-| `tests/test_robos.py` | Os robôs e a simulação, com o `TestClient` no lugar do servidor |
+| `tests/test_motor.py` | O motor de ordens: reserva, casamento, prioridade, execução parcial, cancelamento e autonegociação |
+| `tests/test_regra_de_ouro.py` | Centenas de ordens ao acaso, sem criar nem destruir dinheiro ou ações |
+| `tests/test_api.py` | As rotas, de ponta a ponta |
+| `tests/test_robos.py` | Os robôs e a simulação |
 
-- Os testes usam um banco temporário, criado do zero antes de cada teste e apagado no final. O `bolsa.db` não é tocado, então dá para rodar os testes com o servidor ligado.
-- `pytest -v` mostra o nome de cada teste, e `pytest tests/test_motor.py` roda só um arquivo.
-- No GitHub, os testes rodam sozinhos a cada push, no Linux e no Windows, com Python 3.12, 3.13 e 3.14. O resultado aparece na aba Actions do repositório e ao lado de cada commit: um sinal verde quando tudo passa, ou um X vermelho quando algum teste falha.
+Os testes usam um banco temporário e não mexem no `bolsa.db`. `pytest -v` mostra o nome de cada teste, e `pytest tests/test_motor.py` roda só um arquivo. No GitHub, eles rodam a cada push, no Linux e no Windows, com Python 3.12, 3.13 e 3.14.
 
 ## Progresso
 
-O projeto segue um plano de 10 etapas. Decisões, pontos em aberto e o histórico de cada etapa ficam em [docs/anotacoes.md](docs/anotacoes.md).
+O projeto segue um plano de 10 etapas. Minhas anotações, com as decisões e o que falta decidir, estão em [docs/anotacoes.md](docs/anotacoes.md).
 
 | Etapa | O que entrega | Status |
 |---|---|---|

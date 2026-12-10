@@ -1,6 +1,6 @@
 # Modelo de dados
 
-As cinco tabelas do banco e como elas se ligam. Todo valor em dinheiro fica em **centavos, como número inteiro** (R$ 12,50 = 1250).
+As cinco tabelas do banco e como elas se ligam. Todo valor em dinheiro fica em centavos, como número inteiro (R$ 12,50 = 1250).
 
 No código, as tabelas estão em [app/modelos.py](../app/modelos.py). O que aparece na coluna Regra vira restrição no próprio banco, então um valor fora da regra é recusado mesmo que passe pelo código.
 
@@ -133,7 +133,7 @@ Cada negócio fechado. É a base do histórico e, mais tarde, dos gráficos.
 - O que está livre e o que está reservado ficam em colunas separadas. `saldo` e `quantidade` são o livre; `saldo_reservado` e `quantidade_reservada`, o que está travado em ordens.
   - Enviar uma ordem passa o valor do livre para o reservado, e cancelar devolve.
   - Num negócio, o dinheiro sai do reservado do comprador e vai para o livre do vendedor, e as ações fazem o caminho contrário. A sobra da reserva volta para o livre do comprador.
-  - Como essas colunas não podem ficar negativas, o próprio banco barra quem tenta gastar o que não tem. É uma proteção a mais, além do código.
+  - Como essas colunas não podem ficar negativas, o próprio banco barra quem tenta gastar o que não tem, mesmo se o código falhar.
 - Cada usuário tem no máximo uma posição por ação. Se alguém compra uma ação que ainda não tinha, a posição é criada na hora.
 - O `id` da ordem cresce a cada ordem nova, por isso serve para desempatar ordens com o mesmo preço. O `criada_em` guarda o horário, mas duas ordens podem chegar no mesmo instante.
 - Na maioria dos casos dá para deduzir o `status` pela `quantidade_restante`, mas guardar o status deixa as consultas mais simples: o livro de ofertas é só filtrar as ordens `aberta` ou `parcial`.

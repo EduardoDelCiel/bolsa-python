@@ -29,7 +29,6 @@ class Api:
         self.negocios = 0
 
     def cadastrar_robo(self, nome: str) -> int:
-        """Cria o investidor do robô e devolve o id dele."""
         resposta = self.cliente.post("/usuarios", json={"nome": nome, "eh_bot": True})
         resposta.raise_for_status()
         return resposta.json()["id"]
@@ -95,7 +94,6 @@ class Api:
             resposta.raise_for_status()
 
     def ranking(self) -> list[dict]:
-        """Todos os investidores do banco, do maior para o menor patrimônio."""
         resposta = self.cliente.get("/ranking")
         resposta.raise_for_status()
         return resposta.json()

@@ -13,7 +13,6 @@ ACOES_INICIAIS = 100  # de cada empresa
 
 
 def cadastrar_investidor(sessao: Session, nome: str, eh_bot: bool = False) -> Usuario:
-    """Cria o investidor com o saldo inicial e ACOES_INICIAIS ações de cada empresa."""
     usuario = Usuario(nome=nome, eh_bot=eh_bot, saldo=SALDO_INICIAL)
     for acao in sessao.scalars(select(Acao).order_by(Acao.id)):
         usuario.posicoes.append(Posicao(acao=acao, quantidade=ACOES_INICIAIS))
