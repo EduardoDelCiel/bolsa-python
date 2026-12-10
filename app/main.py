@@ -3,7 +3,7 @@
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -12,6 +12,7 @@ from app import carteira, mercado, motor
 from app.banco import SessaoLocal, criar_tabelas, obter_sessao
 from app.modelos import Acao, Negocio, Ordem, Usuario
 from app.schemas import (
+    MAIOR_ID,
     AcaoSaida,
     CarteiraSaida,
     Codigo,
@@ -46,6 +47,7 @@ app = FastAPI(
 )
 
 Sessao = Annotated[Session, Depends(obter_sessao)]
+Id = Annotated[int, Path(le=MAIOR_ID)]
 
 
 # O motor não conhece HTTP: as recusas dele viram 400 e o que não existe, 404.
@@ -92,7 +94,7 @@ def cadastrar_usuario(dados: UsuarioEntrada, sessao: Sessao) -> CarteiraSaida:
     "/usuarios/{usuario_id}",
     responses={404: {"description": "Investidor não encontrado"}},
 )
-def ver_carteira(usuario_id: int, sessao: Sessao) -> CarteiraSaida:
+def ver_carteira(usuario_id: Id, sessao: Sessao) -> CarteiraSaida:
     """Mostra o dinheiro, as ações e o patrimônio do investidor."""
     usuario = sessao.get(Usuario, usuario_id)
     if usuario is None:
@@ -104,7 +106,7 @@ def ver_carteira(usuario_id: int, sessao: Sessao) -> CarteiraSaida:
     "/usuarios/{usuario_id}/ordens",
     responses={404: {"description": "Investidor não encontrado"}},
 )
-def listar_ordens(usuario_id: int, sessao: Sessao) -> list[OrdemSaida]:
+def listar_ordens(usuario_id: Id, sessao: Sessao) -> list[OrdemSaida]:
     """Lista as ordens do investidor que ainda estão no livro (abertas ou parciais)."""
     if sessao.get(Usuario, usuario_id) is None:
         raise HTTPException(status_code=404, detail="Investidor não encontrado")
@@ -154,7 +156,7 @@ def enviar_ordem(dados: OrdemEntrada, sessao: Sessao) -> OrdemEnviada:
         404: {"description": "Ordem não encontrada"},
     },
 )
-def cancelar_ordem(ordem_id: int, sessao: Sessao) -> OrdemSaida:
+def cancelar_ordem(ordem_id: Id, sessao: Sessao) -> OrdemSaida:
     """Cancela o que falta da ordem e devolve o dinheiro ou as ações reservados."""
     ordem = motor.cancelar_ordem(sessao, ordem_id)
     return OrdemSaida(**dados_da_ordem(ordem))

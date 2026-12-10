@@ -72,14 +72,18 @@ class FormadorDeMercado(Robo):
     """Deixa no livro, em todas as ações, uma compra um pouco abaixo e uma venda
     um pouco acima do último preço, e ganha com a diferença (o spread).
 
-    Enquanto ninguém negocia com ele numa ação, as duas ofertas ficam como estão.
+    Enquanto ninguém negocia com ele numa ação, as ofertas ficam como estão.
     Quando uma delas é executada, no todo ou em parte, ele refaz as duas em volta
-    do novo último preço.
+    do novo último preço. Sem dinheiro ou sem ações, ele manda só a oferta que dá.
     """
 
     estrategia = "formador de mercado"
     MARGEM = 0.01  # compra 1% abaixo e vende 1% acima do último preço
     QUANTIDADE = 20
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.mandadas = {}  # quantas ofertas ele deixou no livro em cada ação
 
     def jogar(self) -> list[dict]:
         ofertas = {codigo: [] for codigo in self.codigos}
@@ -88,8 +92,10 @@ class FormadorDeMercado(Robo):
 
         refazer = []
         for codigo, ordens in ofertas.items():
-            intactas = len(ordens) == 2 and all(o["status"] == "aberta" for o in ordens)
-            if not intactas:
+            # Intactas: as ofertas que ele mandou continuam no livro, sem negócio.
+            mandadas = self.mandadas.get(codigo, 0)
+            abertas = all(ordem["status"] == "aberta" for ordem in ordens)
+            if not (mandadas and len(ordens) == mandadas and abertas):
                 for ordem in ordens:
                     self.api.cancelar_ordem(ordem["id"])
                 refazer.append(codigo)
@@ -106,16 +112,20 @@ class FormadorDeMercado(Robo):
         enviadas = []
         for codigo in refazer:
             ultimo = precos[codigo]
-            # Mesmo com preço baixo, a compra fica abaixo e a venda acima do último.
-            compra = max(1, min(math.floor(ultimo * (1 - self.MARGEM)), ultimo - 1))
+            # Com preço baixo, 1% dá menos de um centavo. Mesmo assim, a compra fica
+            # pelo menos 1 centavo abaixo do último preço e a venda 1 acima.
+            compra = min(math.floor(ultimo * (1 - self.MARGEM)), ultimo - 1)
             venda = max(math.ceil(ultimo * (1 + self.MARGEM)), ultimo + 1)
-            quantidade = min(self.QUANTIDADE, saldo // compra)
+            novas = []
+            quantidade = min(self.QUANTIDADE, saldo // compra) if compra > 0 else 0
             if quantidade > 0:
                 saldo -= quantidade * compra
-                enviadas += self.enviar(codigo, "compra", quantidade, compra)
+                novas += self.enviar(codigo, "compra", quantidade, compra)
             quantidade = min(self.QUANTIDADE, acoes.get(codigo, 0))
             if quantidade > 0:
-                enviadas += self.enviar(codigo, "venda", quantidade, venda)
+                novas += self.enviar(codigo, "venda", quantidade, venda)
+            self.mandadas[codigo] = len(novas)
+            enviadas += novas
         return enviadas
 
 

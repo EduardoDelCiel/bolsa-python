@@ -82,6 +82,15 @@ def test_carteira_de_quem_nao_existe_da_404(cliente):
     assert cliente.get("/usuarios/999/ordens").status_code == 404
 
 
+def test_id_grande_demais_para_o_banco_da_422(cliente):
+    # Antes, um número desses chegava ao SQLite e a API respondia 500.
+    grande = 2**70
+    assert cliente.get(f"/usuarios/{grande}").status_code == 422
+    assert cliente.get(f"/usuarios/{grande}/ordens").status_code == 422
+    assert cliente.delete(f"/ordens/{grande}").status_code == 422
+    assert enviar(cliente, grande, "compra", 1, 12.50).status_code == 422
+
+
 # Ordens
 
 
@@ -95,7 +104,10 @@ def test_ordem_que_casa_devolve_o_negocio_e_atualiza_as_carteiras(cliente):
     assert venda.json()["status"] == "aberta"
     assert compra.status_code == 201
     assert compra.json()["status"] == "executada"
+    # Os horários são UTC e saem com o "Z" no fim.
+    assert compra.json()["criada_em"].endswith("Z")
     negocios = compra.json()["negocios"]
+    assert negocios[0]["executado_em"].endswith("Z")
     assert [(n["preco"], n["quantidade"]) for n in negocios] == [(12.0, 10)]
     assert carteira(cliente, ana)["saldo"] == 9880.0
     assert carteira(cliente, bruno)["saldo"] == 10120.0

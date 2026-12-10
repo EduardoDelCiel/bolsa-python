@@ -130,6 +130,22 @@ def test_formador_so_refaz_as_ofertas_da_acao_em_que_negociou(api, cliente):
     assert ofertas_do_topo(cliente, "PAOQ3") == (1250, 1276)
 
 
+def test_formador_sem_acoes_deixa_so_a_compra_e_nao_refaz_a_toa(api, cliente):
+    formador = FormadorDeMercado(api, "Formador de mercado 1", random.Random(1))
+    # Antes de jogar, o formador vende as 100 PAOQ3 dele para a Ana.
+    ana = cadastrar(cliente, "Ana")
+    api.enviar_ordem(ana, "PAOQ3", "compra", 100, 1250)
+    api.enviar_ordem(formador.id, "PAOQ3", "venda", 100, 1250)
+
+    ordens = formador.jogar()
+
+    lados = [o["lado"] for o in ordens if o["codigo"] == "PAOQ3"]
+    assert lados == ["compra"]
+    assert len(ordens) == 15
+    # A compra sozinha continua no livro: ele não cancela e manda de novo.
+    assert formador.jogar() == []
+
+
 def test_com_formador_o_livro_sempre_tem_ofertas_dos_dois_lados(api, cliente):
     sorteio = random.Random(1)
     robos = [FormadorDeMercado(api, "Formador de mercado 1", sorteio)]
@@ -276,6 +292,8 @@ def test_valores_no_formato_brasileiro():
         ("--aleatorios -1", "precisa ser 0 ou mais"),
         ("--rodadas dez", "esperava um número inteiro"),
         ("--pausa -1", "a pausa não pode ser negativa"),
+        ("--pausa nan", "a pausa precisa ser um número de segundos"),
+        ("--pausa inf", "a pausa precisa ser um número de segundos"),
         (
             "--aleatorios 0 --formadores 0 --seguidores 0 --cacadores 0",
             "pelo menos um robô",

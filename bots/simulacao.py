@@ -9,6 +9,7 @@ Todas as opções: python -m bots.simulacao --help
 """
 
 import argparse
+import math
 import random
 import sys
 import time
@@ -281,6 +282,8 @@ def ler_opcoes(argumentos: list[str] | None = None) -> argparse.Namespace:
         "--url", default=URL_PADRAO, help="endereço da API (padrão: %(default)s)"
     )
     opcoes = leitor.parse_args(argumentos)
+    if not math.isfinite(opcoes.pausa):
+        leitor.error("a pausa precisa ser um número de segundos")
     if opcoes.pausa < 0:
         leitor.error("a pausa não pode ser negativa")
     total = opcoes.aleatorios + opcoes.formadores + opcoes.seguidores + opcoes.cacadores
@@ -301,6 +304,10 @@ def main(argumentos: list[str] | None = None) -> int:
     try:
         with httpx2.Client(base_url=opcoes.url, timeout=10) as cliente:
             simular(Api(cliente), opcoes.rodadas, quantidades, sorteio, opcoes.pausa)
+    except KeyboardInterrupt:
+        # Ctrl+C fora das rodadas: na criação dos robôs ou na limpeza do fim.
+        print("Simulação interrompida antes do fim.", file=sys.stderr)
+        return 1
     except httpx2.RequestError:
         print(f"Não foi possível falar com a API em {opcoes.url}.", file=sys.stderr)
         print(
