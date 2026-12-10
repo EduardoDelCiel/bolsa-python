@@ -15,12 +15,24 @@ os.environ["DATABASE_URL"] = f"sqlite:///{ARQUIVO_DO_BANCO}"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import event  # noqa: E402
 
 from app.banco import SessaoLocal, criar_tabelas, engine  # noqa: E402
 from app.carteira import cadastrar_investidor  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modelos import Base  # noqa: E402
 from app.seed import cadastrar_empresas  # noqa: E402
+
+
+@event.listens_for(engine, "connect")
+def banco_rapido_para_testes(conexao, registro):
+    # O banco dos testes é jogado fora no final, então não precisa ser à prova de
+    # queda de energia. Sem o journal em arquivo e sem esperar o disco a cada
+    # commit, os testes rodam bem mais rápido, principalmente no Windows.
+    cursor = conexao.cursor()
+    cursor.execute("PRAGMA journal_mode = MEMORY")
+    cursor.execute("PRAGMA synchronous = OFF")
+    cursor.close()
 
 
 @pytest.fixture
